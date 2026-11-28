@@ -24,7 +24,7 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 scripts/build-app.sh
 ```
 
-Skapar `build/Kallet WP Login.app`. Flytta den till Program och starta den. Första gången: högerklicka → Öppna, eftersom appen inte är notariserad.
+Skapar `build/Kallet WP Login.app`. Gränssnittet är skrivet med AppKit, så det räcker med Command Line Tools (ingen Xcode). Flytta den till Program och starta den. Första gången: högerklicka → Öppna, eftersom appen inte är notariserad.
 
 Lägg till sajter via **Hantera sajter…** i menyn, antingen med knappen *Klistra in från urklipp* eller för hand. Under Webbläsare kan du välja vilken webbläsare länkarna ska öppnas i.
 

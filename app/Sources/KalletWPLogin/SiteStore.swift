@@ -2,8 +2,8 @@ import Foundation
 import KalletLoginCore
 
 /// Sajtlistan ligger som JSON i Application Support. Hemliga nycklar ligger bara i nyckelringen.
-final class SiteStore: ObservableObject {
-    @Published private(set) var sites: [Site] = []
+final class SiteStore {
+    private(set) var sites: [Site] = []
 
     private let fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
