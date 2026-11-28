@@ -109,12 +109,14 @@ final class SettingsWindowController: NSObject {
 
     private func reload() {
         sitePopup.removeAllItems()
+        // Egna menyobjekt: addItem(withTitle:) slår ihop poster med samma titel.
         for s in store.sites {
-            sitePopup.addItem(withTitle: s.name)
-            sitePopup.lastItem?.representedObject = s.id
+            let item = NSMenuItem(title: "\(s.name) – \(s.url)", action: nil, keyEquivalent: "")
+            item.representedObject = s.id
+            sitePopup.menu?.addItem(item)
         }
         if !store.sites.isEmpty { sitePopup.menu?.addItem(.separator()) }
-        sitePopup.addItem(withTitle: "Ny sajt…")
+        sitePopup.menu?.addItem(NSMenuItem(title: "Ny sajt…", action: nil, keyEquivalent: ""))
 
         if let cur = current, let i = store.sites.firstIndex(where: { $0.id == cur.id }) {
             sitePopup.selectItem(at: i)
@@ -150,7 +152,9 @@ final class SettingsWindowController: NSObject {
             Opener.alert("Fyll i namn, adress och användare", "")
             return
         }
-        let site = Site(id: current?.id ?? UUID(), name: name, url: url, user: user)
+        // Ny sajt med en adress som redan finns uppdaterar den i stället för att skapa en dubblett.
+        let existing = current ?? store.site(withURL: url)
+        let site = Site(id: existing?.id ?? UUID(), name: name, url: url, user: user)
         let secret = secretField.stringValue
         store.upsert(site, secret: secret.isEmpty ? nil : secret)
         current = site
@@ -172,7 +176,7 @@ final class SettingsWindowController: NSObject {
             return
         }
         // Samma adress finns redan: uppdatera i stället för att skapa dubblett.
-        var site = store.sites.first { $0.url == c.url } ?? Site(name: c.name, url: c.url, user: c.user)
+        var site = store.site(withURL: c.url) ?? Site(name: c.name, url: c.url, user: c.user)
         site.user = c.user
         store.upsert(site, secret: c.secret)
         current = site

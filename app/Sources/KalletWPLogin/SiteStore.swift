@@ -26,6 +26,19 @@ final class SiteStore {
         if let data = try? enc.encode(sites) { try? data.write(to: fileURL, options: .atomic) }
     }
 
+    /// Jämför adresser utan schema, versaler och avslutande snedstreck.
+    static func normalized(_ url: String) -> String {
+        var u = url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for prefix in ["https://", "http://"] where u.hasPrefix(prefix) { u.removeFirst(prefix.count) }
+        while u.hasSuffix("/") { u.removeLast() }
+        return u
+    }
+
+    func site(withURL url: String) -> Site? {
+        let n = SiteStore.normalized(url)
+        return sites.first { SiteStore.normalized($0.url) == n }
+    }
+
     func secret(for site: Site) -> String? { Keychain.get(site.id.uuidString) }
 
     /// `secret` = nil lämnar befintlig nyckel orörd.
