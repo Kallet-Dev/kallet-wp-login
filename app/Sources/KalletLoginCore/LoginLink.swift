@@ -22,6 +22,13 @@ public struct PastedConfig: Codable, Equatable {
     public var user: String
     public var secret: String
 
+    public init(name: String, url: String, user: String, secret: String) {
+        self.name = name
+        self.url = url
+        self.user = user
+        self.secret = secret
+    }
+
     public static func parse(_ text: String) -> PastedConfig? {
         guard let data = text.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(PastedConfig.self, from: data)

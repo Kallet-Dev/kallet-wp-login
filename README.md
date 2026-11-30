@@ -28,6 +28,10 @@ Skapar `build/Kallet WP Login.app`. Gränssnittet är skrivet med AppKit, så de
 
 Lägg till sajter via **Hantera sajter…** i menyn, antingen med knappen *Klistra in från urklipp* eller för hand. Under Webbläsare kan du välja vilken webbläsare länkarna ska öppnas i.
 
+## iPhone
+
+`web/kallet-login.html` är en webbapp med samma funktion för iPhone. I Mac-appen: Hantera sajter → Kopiera alla. Klistra in i webbappen (Handoff delar urklippet mellan Mac och iPhone).
+
 ## Tester
 
 ```sh

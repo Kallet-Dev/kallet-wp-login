@@ -1,0 +1,279 @@
+<title>Kallet Login</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+  /* Layout: en smal kolumn med stora tryckytor; sajtlistan först, hantering längst ned. */
+  :root {
+    --bg: #eef1f5;
+    --surface: #ffffff;
+    --fg: #121c2a;
+    --muted: #5b6878;
+    --line: #d5dce6;
+    --accent: #1458d6;
+    --accent-fg: #ffffff;
+    --danger: #b3261e;
+    --ok: #1b7a3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1520; --surface: #172233; --fg: #e8edf4; --muted: #93a1b4;
+      --line: #28374d; --accent: #6ea2ff; --accent-fg: #07142b; --danger: #ff8a80; --ok: #6fd28f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1520; --surface: #172233; --fg: #e8edf4; --muted: #93a1b4;
+    --line: #28374d; --accent: #6ea2ff; --accent-fg: #07142b; --danger: #ff8a80; --ok: #6fd28f;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding-block: 20px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 0.78rem; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+  button, input, textarea { font: inherit; color: inherit; }
+  .link-btn {
+    background: none; border: 0; color: var(--accent); padding: 10px 4px; min-height: 44px; cursor: pointer; font-weight: 600;
+  }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .row {
+    display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    color: inherit; text-decoration: none;
+  }
+  a.row:active { background: var(--line); }
+  .row[aria-disabled="true"] { opacity: 0.55; }
+  .row .text { flex: 1; min-width: 0; }
+  .row .name { font-weight: 600; overflow-wrap: anywhere; }
+  .row .host { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+  .row .go { color: var(--accent); font-size: 1.3rem; }
+  .row .del {
+    background: none; border: 1px solid var(--danger); color: var(--danger);
+    border-radius: 10px; padding: 8px 12px; min-height: 40px; cursor: pointer;
+  }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+  input, textarea {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    font-size: 16px; /* 16px hindrar iOS från att zooma in */ width: 100%; color: var(--fg);
+  }
+  textarea { min-height: 96px; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+  .primary {
+    background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 12px;
+    padding: 12px 16px; min-height: 48px; font-weight: 600; cursor: pointer;
+  }
+  details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
+  .note { color: var(--muted); font-size: 0.85rem; margin: 0; }
+  .empty { text-align: center; padding: 28px 12px; color: var(--muted); }
+  .empty strong { display: block; color: var(--fg); font-size: 1.05rem; margin-bottom: 4px; }
+  #msg { min-height: 1.4em; font-size: 0.9rem; margin: 0; }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--danger); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: no-preference) { .row { transition: background 0.15s; } }
+</style>
+
+<main>
+  <header>
+    <h1>Kallet Login</h1>
+    <button class="link-btn" id="editToggle" type="button">Redigera</button>
+  </header>
+
+  <p id="msg" role="status"></p>
+
+  <section>
+    <h2>Sajter</h2>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="panel">
+    <h2 style="margin:0">Lägg till sajt</h2>
+    <p class="note">Har du sajterna på din Mac: välj Hantera sajter → Kopiera alla där och klistra in här. Annars: Verktyg → Kallet WP Login på sajten, kopiera rutan och klistra in.</p>
+    <label for="paste">Konfiguration
+      <textarea id="paste" placeholder='{"name":"…","url":"https://…","user":"…","secret":"…"}' autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    </label>
+    <button class="primary" id="addPaste" type="button">Lägg till</button>
+    <details>
+      <summary>Fyll i för hand</summary>
+      <div style="display:flex;flex-direction:column;gap:12px;padding-top:8px">
+        <label for="fName">Namn <input id="fName" autocomplete="off"></label>
+        <label for="fUrl">Adress <input id="fUrl" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://example.com"></label>
+        <label for="fUser">Användare <input id="fUser" autocapitalize="off" autocomplete="off"></label>
+        <label for="fSecret">Nyckel <input id="fSecret" type="password" autocapitalize="off" autocomplete="off"></label>
+        <button class="primary" id="addManual" type="button">Lägg till</button>
+      </div>
+    </details>
+  </section>
+
+  <p class="note">Nycklarna sparas bara i den här webbläsaren på din telefon, inte i en nyckelring. Rensar du webbplatsdata försvinner de och du klistrar in dem igen. Tips: i Safari, Dela → Lägg till på hemskärmen.</p>
+</main>
+
+<script>
+/*core*/
+function normUrl(u) {
+  u = String(u).trim().toLowerCase().replace(/^https?:\/\//, '');
+  return u.replace(/\/+$/, '');
+}
+function baseUrl(u) {
+  u = String(u).trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) u = 'https://' + u;
+  return u.replace(/\/+$/, '');
+}
+function toHex(buf) {
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+// HMAC-SHA256 över "user\nts\nnonce". Måste matcha Kallet_WP_Login::sign i pluginet.
+async function signature(secret, user, ts, nonce) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, enc.encode(user + '\n' + ts + '\n' + nonce)));
+}
+function makeNonce() {
+  return toHex(crypto.getRandomValues(new Uint8Array(16)));
+}
+async function makeLoginUrl(site, nowMs, nonce) {
+  const ts = String(Math.floor((nowMs === undefined ? Date.now() : nowMs) / 1000));
+  nonce = nonce || makeNonce();
+  const sig = await signature(site.secret, site.user, ts, nonce);
+  return baseUrl(site.url) + '/?kallet_login=1&u=' + encodeURIComponent(site.user) +
+    '&t=' + ts + '&n=' + nonce + '&s=' + sig;
+}
+/*endcore*/
+
+const KEY = 'kallet.sites.v1';
+let sites = [];
+let storageOk = true;
+let editing = false;
+const issued = new Map(); // id -> tidpunkt då länken skapades
+
+function load() {
+  try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; }
+  catch (e) { storageOk = false; return []; }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(sites)); }
+  catch (e) { storageOk = false; say('Kunde inte spara i webbläsaren. Sajterna finns kvar tills du stänger sidan.', 'err'); }
+}
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function say(text, kind) { const m = $('msg'); m.textContent = text || ''; m.className = kind || ''; }
+function host(u) { try { return new URL(baseUrl(u)).host; } catch (e) { return u; } }
+
+function render() {
+  const list = $('list');
+  $('editToggle').textContent = editing ? 'Klar' : 'Redigera';
+  if (!sites.length) {
+    list.innerHTML = '<div class="empty"><strong>Inga sajter ännu</strong>Lägg till din första sajt längre ned.</div>';
+    return;
+  }
+  list.innerHTML = sites.map(s => editing
+    ? `<div class="row"><div class="text"><div class="name">${esc(s.name)}</div><div class="host">${esc(host(s.url))} · ${esc(s.user)}</div></div><button class="del" type="button" data-del="${esc(s.id)}">Ta bort</button></div>`
+    : `<a class="row" href="#" target="_blank" rel="noopener" aria-disabled="true" data-id="${esc(s.id)}"><div class="text"><div class="name">${esc(s.name)}</div><div class="host">${esc(host(s.url))}</div></div><span class="go" aria-hidden="true">↗</span></a>`
+  ).join('');
+  refreshLinks();
+}
+
+// Länkarna förnyas ofta eftersom signeringen är asynkron och en länk bara gäller i 60 sekunder.
+async function refreshLink(s) {
+  const a = document.querySelector(`a.row[data-id="${CSS.escape(s.id)}"]`);
+  if (!a) return;
+  try {
+    a.href = await makeLoginUrl(s);
+    a.removeAttribute('aria-disabled');
+    issued.set(s.id, Date.now());
+  } catch (e) {
+    a.setAttribute('aria-disabled', 'true');
+    say('Kan inte signera här. Öppna sidan över HTTPS i Safari.', 'err');
+  }
+}
+function refreshLinks() { if (!editing) sites.forEach(refreshLink); }
+
+$('list').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const s = sites.find(x => x.id === del.dataset.del);
+    if (s && del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Säker?'; return; }
+    sites = sites.filter(x => x.id !== del.dataset.del);
+    save(); render(); say('Sajten togs bort.', 'ok');
+    return;
+  }
+  const a = e.target.closest('a.row');
+  if (!a) return;
+  const id = a.dataset.id;
+  const age = Date.now() - (issued.get(id) || 0);
+  if (a.getAttribute('aria-disabled') === 'true' || age > 45000) {
+    e.preventDefault();
+    const s = sites.find(x => x.id === id);
+    if (s) refreshLink(s);
+    say('Länken förnyas, tryck igen.', '');
+    return;
+  }
+  say('Öppnar ' + a.querySelector('.name').textContent + '…', 'ok');
+  // Länken gäller bara en gång: gör en ny direkt.
+  const s = sites.find(x => x.id === id);
+  a.setAttribute('aria-disabled', 'true');
+  setTimeout(() => { if (s) refreshLink(s); }, 600);
+});
+
+$('editToggle').addEventListener('click', () => { editing = !editing; say(''); render(); });
+
+function upsert(c) {
+  const n = normUrl(c.url);
+  const existing = sites.find(s => normUrl(s.url) === n);
+  if (existing) Object.assign(existing, { name: c.name, user: c.user, secret: c.secret, url: c.url });
+  else sites.push({ id: (crypto.randomUUID ? crypto.randomUUID() : makeNonce()), name: c.name, url: c.url, user: c.user, secret: c.secret });
+  sites.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+  save(); render();
+  return !!existing;
+}
+function validate(c) {
+  if (!c || typeof c !== 'object') return 'Konfigurationen kunde inte läsas.';
+  for (const k of ['name', 'url', 'user', 'secret']) if (typeof c[k] !== 'string' || !c[k].trim()) return 'Fältet "' + k + '" saknas.';
+  if (c.secret.length < 32) return 'Nyckeln är för kort. Den ska vara minst 32 tecken.';
+  try { new URL(baseUrl(c.url)); } catch (e) { return 'Adressen är ogiltig.'; }
+  return '';
+}
+function add(c) {
+  c = { name: c.name.trim(), url: c.url.trim(), user: c.user.trim(), secret: c.secret.trim() };
+  const err = validate(c);
+  if (err) { say(err, 'err'); return false; }
+  const updated = upsert(c);
+  say(updated ? 'Sajten fanns redan och uppdaterades.' : 'Sajten lades till.', 'ok');
+  return true;
+}
+$('addPaste').addEventListener('click', () => {
+  let c;
+  try { c = JSON.parse($('paste').value.trim()); } catch (e) { say('Det där ser inte ut som konfigurationen. Kopiera den på nytt.', 'err'); return; }
+  // Antingen en sajt (från pluginet) eller en lista (från Mac-appen, "Kopiera alla").
+  const items = Array.isArray(c) ? c : (c && Array.isArray(c.sites) ? c.sites : [c]);
+  if (!items.length) { say('Listan är tom.', 'err'); return; }
+  if (items.length === 1) { if (add(items[0])) $('paste').value = ''; return; }
+  let added = 0, updated = 0, bad = 0;
+  for (const it of items) {
+    const x = it && typeof it === 'object' ? { name: String(it.name || '').trim(), url: String(it.url || '').trim(), user: String(it.user || '').trim(), secret: String(it.secret || '').trim() } : null;
+    if (!x || validate(x)) { bad++; continue; }
+    if (upsert(x)) updated++; else added++;
+  }
+  $('paste').value = '';
+  say(added + ' tillagda, ' + updated + ' uppdaterade' + (bad ? ', ' + bad + ' hoppades över (ogiltiga)' : '') + '.', bad && !added && !updated ? 'err' : 'ok');
+});
+$('addManual').addEventListener('click', () => {
+  if (add({ name: $('fName').value, url: $('fUrl').value, user: $('fUser').value, secret: $('fSecret').value })) {
+    ['fName', 'fUrl', 'fUser', 'fSecret'].forEach(i => $(i).value = '');
+  }
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLinks(); });
+window.addEventListener('focus', refreshLinks);
+setInterval(() => { if (!document.hidden) refreshLinks(); }, 15000);
+
+sites = load();
+render();
+if (!storageOk) say('Webbläsaren tillåter inte lagring här, så sajter sparas inte.', 'err');
+</script>
