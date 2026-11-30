@@ -111,7 +111,8 @@
     </details>
   </section>
 
-  <p class="note">Nycklarna sparas bara i den här webbläsaren på din telefon, inte i en nyckelring. Rensar du webbplatsdata försvinner de och du klistrar in dem igen. Tips: i Safari, Dela → Lägg till på hemskärmen.</p>
+  <p class="note" id="where"></p>
+  <p class="note">Nycklarna ger inloggning på dina sajter. Dela inte den här sidan med någon. Tips: i Safari, Dela → Lägg till på hemskärmen.</p>
 </main>
 
 <script>
@@ -152,14 +153,21 @@ let storageOk = true;
 let editing = false;
 const issued = new Map(); // id -> tidpunkt då länken skapades
 
+// Lagring: privat databas på kontot (data/users/<id>/), annars webbläsarens lagring som reserv.
+let dbCol = null; // sätts när databasen är uppe
+
 function load() {
   try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; }
   catch (e) { storageOk = false; return []; }
 }
 function save() {
+  if (dbCol) return; // databasen sparas per sajt
   try { localStorage.setItem(KEY, JSON.stringify(sites)); }
   catch (e) { storageOk = false; say('Kunde inte spara i webbläsaren. Sajterna finns kvar tills du stänger sidan.', 'err'); }
 }
+function fields(s) { return { name: s.name, url: s.url, user: s.user, secret: s.secret }; }
+function cloudError(e) { say('Kunde inte spara på kontot' + (e && e.code ? ' (' + e.code + ')' : '') + '. Försök igen.', 'err'); }
+function where(text) { const w = $('where'); if (w) w.textContent = text; }
 const $ = id => document.getElementById(id);
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function say(text, kind) { const m = $('msg'); m.textContent = text || ''; m.className = kind || ''; }
@@ -199,8 +207,9 @@ $('list').addEventListener('click', e => {
   if (del) {
     const s = sites.find(x => x.id === del.dataset.del);
     if (s && del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Säker?'; return; }
-    sites = sites.filter(x => x.id !== del.dataset.del);
-    save(); render(); say('Sajten togs bort.', 'ok');
+    if (dbCol) dbCol.doc(del.dataset.del).delete().catch(cloudError);
+    else { sites = sites.filter(x => x.id !== del.dataset.del); save(); render(); }
+    say('Sajten togs bort.', 'ok');
     return;
   }
   const a = e.target.closest('a.row');
@@ -226,10 +235,16 @@ $('editToggle').addEventListener('click', () => { editing = !editing; say(''); r
 function upsert(c) {
   const n = normUrl(c.url);
   const existing = sites.find(s => normUrl(s.url) === n);
-  if (existing) Object.assign(existing, { name: c.name, user: c.user, secret: c.secret, url: c.url });
-  else sites.push({ id: (crypto.randomUUID ? crypto.randomUUID() : makeNonce()), name: c.name, url: c.url, user: c.user, secret: c.secret });
-  sites.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  save(); render();
+  const id = existing ? existing.id : (crypto.randomUUID ? crypto.randomUUID() : makeNonce());
+  const next = { id, name: c.name, url: c.url, user: c.user, secret: c.secret };
+  if (dbCol) {
+    // Visningen uppdateras av onSnapshot, direkt och även innan skrivningen är bekräftad.
+    dbCol.doc(id).set(fields(next)).catch(cloudError);
+  } else {
+    if (existing) Object.assign(existing, next); else sites.push(next);
+    sites.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+    save(); render();
+  }
   return !!existing;
 }
 function validate(c) {
@@ -276,4 +291,41 @@ setInterval(() => { if (!document.hidden) refreshLinks(); }, 15000);
 sites = load();
 render();
 if (!storageOk) say('Webbläsaren tillåter inte lagring här, så sajter sparas inte.', 'err');
+where('Sparas i den här webbläsaren.');
+
+async function startCloud() {
+  if (!(window.claude && claude.use)) return;
+  let db, user, uid;
+  try { [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); uid = user && await user.id(); }
+  catch (e) { return; }
+  if (!db || !uid) return;
+  const col = db.collection('data/users/' + uid);
+  let timer = setTimeout(() => say('Kan inte nå lagringen på kontot just nu. Sajterna kan vara inaktuella.', 'err'), 10000);
+  col.onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(timer); }
+    dbCol = col;
+    sites = snap.docs.map(d => Object.assign({ id: d.id }, d.data())).filter(s => s.url && s.secret);
+    sites.sort((a, b) => String(a.name).localeCompare(String(b.name), 'sv'));
+    where('Sparas privat på ditt claude.ai-konto och följer med till dina andra enheter.');
+    render();
+    migrate(snap);
+  }, e => { clearTimeout(timer); dbCol = null; where('Sparas i den här webbläsaren.'); say('Kontolagringen svarar inte (' + e.code + '). Använder webbläsarens lagring.', 'err'); });
+}
+
+// Flytta sajter som sparats lokalt i webbläsaren till kontot, en gång.
+let migrated = false;
+async function migrate(snap) {
+  if (migrated || snap.metadata.fromCache) return;
+  migrated = true;
+  const local = load();
+  if (!local.length) return;
+  const have = new Set(snap.docs.map(d => normUrl(String(d.data().url || ''))));
+  let ok = true;
+  for (const s of local) {
+    if (have.has(normUrl(s.url)) || !s.secret) continue;
+    try { await dbCol.doc(s.id).set(fields(s)); } catch (e) { ok = false; }
+  }
+  if (ok) { try { localStorage.removeItem(KEY); } catch (e) {} say('Sajterna flyttades till ditt konto.', 'ok'); }
+}
+startCloud();
 </script>
