@@ -7,7 +7,7 @@ Menyradsapp för macOS: välj en WordPress-sajt i menyn och bli inloggad i wp-ad
 Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hemlig nyckel. När du väljer en sajt skapar appen en länk som är signerad med nyckeln (HMAC-SHA256) och öppnar den i webbläsaren. Pluginet kontrollerar signaturen och loggar in användaren.
 
 - Länken gäller i 60 sekunder och kan bara användas en gång.
-- Nyckeln ligger i Mac-nyckelringen. Inga lösenord sparas.
+- Nycklarna ligger i en fil som bara ditt användarkonto kan läsa (`~/Library/Application Support/KalletWPLogin/secrets.json`, rättigheter 0600), så macOS frågar aldrig om lösenord, även om appen byggs om. Nycklar som sparats i nyckelringen av en äldre version flyttas dit automatiskt. Inga inloggningslösenord sparas.
 - Fungerar med 2FA, eftersom länken går förbi inloggningssidan.
 - Kräver HTTPS på sajten. Efter 10 felaktiga försök från samma IP blockeras den i 5 minuter.
 - Nyckeln gäller en sajt åt gången. Den som har den kan logga in som valfri användare på just den sajten, så behandla den som ett lösenord.

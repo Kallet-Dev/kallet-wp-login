@@ -134,8 +134,8 @@ final class SettingsWindowController: NSObject {
         urlField.stringValue = current?.url ?? "https://"
         userField.stringValue = current?.user ?? ""
         secretField.stringValue = ""
-        let hasSecret = current.map { store.secret(for: $0) != nil } ?? false
-        secretField.placeholderString = hasSecret ? "Sparad i nyckelringen" : "Klistra in nyckeln"
+        let hasSecret = current.map { store.hasSecret(for: $0) } ?? false
+        secretField.placeholderString = hasSecret ? "Sparad" : "Klistra in nyckeln"
     }
 
     // MARK: Åtgärder
