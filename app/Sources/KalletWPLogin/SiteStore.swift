@@ -41,6 +41,10 @@ final class SiteStore {
 
     func secret(for site: Site) -> String? { SecretStore.get(site.id.uuidString) }
 
+    /// FTP/SFTP-lösenord för uppladdning av pluginet. Ligger i samma skyddade fil som nycklarna.
+    func ftpPassword(for site: Site) -> String? { SecretStore.stored("ftp-" + site.id.uuidString) }
+    func setFTPPassword(_ password: String, for site: Site) { SecretStore.set(password, for: "ftp-" + site.id.uuidString) }
+
     func hasSecret(for site: Site) -> Bool { SecretStore.has(site.id.uuidString) }
 
     /// `secret` = nil lämnar befintlig nyckel orörd.
@@ -54,6 +58,7 @@ final class SiteStore {
     func remove(_ site: Site) {
         sites.removeAll { $0.id == site.id }
         SecretStore.remove(site.id.uuidString)
+        SecretStore.remove("ftp-" + site.id.uuidString)
         save()
     }
 }
