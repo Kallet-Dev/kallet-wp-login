@@ -36,6 +36,9 @@ enum SecretStore {
         return nil
     }
 
+    /// Bara filen, aldrig nyckelringen: används där en ruta vore störande (statuskontroll i menyn).
+    static func stored(_ id: String) -> String? { readAll()[id] }
+
     /// Utan att läsa hemligheten från nyckelringen, så att inga rutor dyker upp.
     static func has(_ id: String) -> Bool {
         readAll()[id] != nil || Keychain.exists(id)

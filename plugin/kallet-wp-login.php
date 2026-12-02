@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -18,6 +18,7 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
+	const VERSION       = '0.2.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -72,7 +73,8 @@ final class Kallet_WP_Login {
 	}
 
 	public static function maybe_login() {
-		if ( ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$is_check = isset( $_GET['kallet_check'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $is_check && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
 		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
@@ -93,7 +95,23 @@ final class Kallet_WP_Login {
 		}
 
 		$result = self::verify( $q, self::secret(), time() );
-		$user   = false;
+
+		// Kontrollläge: bekräftar att pluginet, nyckeln och användaren stämmer. Loggar inte in någon.
+		if ( $is_check ) {
+			if ( 'ok' === $result && ! self::find_user( $q['u'] ) ) {
+				$result = 'no_user';
+			}
+			nocache_headers();
+			if ( 'ok' === $result ) {
+				wp_send_json( array( 'ok' => true, 'version' => self::VERSION ) );
+			}
+			if ( 'no_user' !== $result ) {
+				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );
+			}
+			wp_send_json( array( 'ok' => false, 'error' => $result ) );
+		}
+
+		$user = false;
 		if ( 'ok' === $result ) {
 			$nkey = 'kallet_login_n_' . md5( $q['n'] );
 			if ( get_transient( $nkey ) ) {
@@ -121,6 +139,14 @@ final class Kallet_WP_Login {
 
 		wp_safe_redirect( admin_url() );
 		exit;
+	}
+
+	private static function find_user( $login ) {
+		$user = get_user_by( 'login', $login );
+		if ( ! $user && is_email( $login ) ) {
+			$user = get_user_by( 'email', $login );
+		}
+		return $user;
 	}
 
 	/** Neutralt svar som inte avslöjar varför det misslyckades. */

@@ -32,10 +32,15 @@ Lägg till sajter via **Hantera sajter…** i menyn, antingen med knappen *Klist
 
 `web/kallet-login.html` är en webbapp med samma funktion för iPhone. I Mac-appen: Hantera sajter → Kopiera alla. Klistra in i webbappen (Handoff delar urklippet mellan Mac och iPhone).
 
+## Statusprickar
+
+I Mac-appens meny visar en grön eller röd prick om sajten går att logga in på. Appen frågar pluginet (`?kallet_check=1`, kräver plugin 0.2.0 eller senare) om pluginet, nyckeln och användaren stämmer, utan att logga in. Rött visar orsaken när du håller muspekaren över namnet. iPhone-webbappen kan inte göra kontrollen eftersom sidan inte får anropa andra adresser.
+
 ## Tester
 
 ```sh
 php tests/verify.php          # pluginets signaturkontroll
+php tests/check_mode.php ok   # kontrolläget (ok, badkey, nouser, nocheck)
 cd app && swift test          # appens länkbygge, samma testvektor
 ```
 
