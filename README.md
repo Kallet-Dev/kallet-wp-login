@@ -19,6 +19,8 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 
 **Pluginet på en sajt:** hämta `kallet-wp-login.php` från samma release och lägg den i `wp-content/mu-plugins/` (eller som vanligt tillägg). Därefter uppdaterar den sig själv från GitHub-releaser. Stäng av med `define( 'KALLET_LOGIN_NO_AUTOUPDATE', true );` i wp-config.php. Gå sedan till **Verktyg → Kallet WP Login**, kopiera konfigurationen och klistra in den i appen (**Hantera sajter… → Klistra in från urklipp**).
 
+**Pluginet på en ny sajt direkt från appen:** i *Hantera sajter…* fyller du i sajtens FTP-, FTPS- eller SFTP-uppgifter (server, användare, lösenord och mappen `wp-content/mu-plugins`, skriven som i ditt FTP-program) och klickar *Spara och installera pluginet*. Appen laddar upp pluginet som följer med i appen med macOS egen `curl`. Uppgifterna sparas bara på din Mac, i samma skyddade fil som nycklarna. SFTP är säkrast; vid första anslutningen frågar appen om du litar på servern. Klistra sedan in sajtens konfiguration som vanligt.
+
 **iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.
 
 ## Hur uppdateringarna går till

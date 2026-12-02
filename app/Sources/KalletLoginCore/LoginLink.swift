@@ -6,12 +6,15 @@ public struct Site: Codable, Identifiable, Equatable {
     public var name: String
     public var url: String
     public var user: String
+    /// Valfria FTP/SFTP-uppgifter för att ladda upp pluginet från appen. Lösenordet sparas inte här.
+    public var upload: UploadConfig?
 
-    public init(id: UUID = UUID(), name: String, url: String, user: String) {
+    public init(id: UUID = UUID(), name: String, url: String, user: String, upload: UploadConfig? = nil) {
         self.id = id
         self.name = name
         self.url = url
         self.user = user
+        self.upload = upload
     }
 }
 
