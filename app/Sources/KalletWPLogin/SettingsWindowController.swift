@@ -298,11 +298,14 @@ final class SettingsWindowController: NSObject {
             return
         }
         // Samma adress finns redan: uppdatera i stället för att skapa dubblett.
+        let existed = store.site(withURL: c.url) != nil
         var site = store.site(withURL: c.url) ?? Site(name: c.name, url: c.url, user: c.user)
         site.user = c.user
         store.upsert(site, secret: c.secret)
         current = site
         reload()
+        Opener.alert(existed ? "\(site.name) är uppdaterad" : "\(site.name) är tillagd",
+                     "Sajten finns nu i menyn. Pricken blir grön om pluginet är installerat och nyckeln stämmer.")
     }
 
     /// Alla sajter med nycklar som JSON i urklipp. Via Handoff kan du klistra in dem direkt på iPhone.
