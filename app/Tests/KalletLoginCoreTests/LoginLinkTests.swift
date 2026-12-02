@@ -15,6 +15,12 @@ final class LoginLinkTests: XCTestCase {
             "https://example.com/?kallet_login=1&u=pelle%2Bx%40kallet.se&t=1700000000&n=abc123&s=3909f8630855e3cd7ebad6e69eb0eb35b598afbe5725c89014df380ee801cf59")
     }
 
+    func testCheckModeUsesCheckFlag() throws {
+        let url = try XCTUnwrap(LoginLink.makeURL(siteURL: "https://a.se", user: "a", secret: "s", mode: .check))
+        XCTAssertTrue(url.absoluteString.contains("?kallet_check=1&"))
+        XCTAssertFalse(url.absoluteString.contains("kallet_login"))
+    }
+
     func testRejectsEmptySecretOrUser() {
         XCTAssertNil(LoginLink.makeURL(siteURL: "https://a.se", user: "", secret: "x"))
         XCTAssertNil(LoginLink.makeURL(siteURL: "https://a.se", user: "a", secret: ""))

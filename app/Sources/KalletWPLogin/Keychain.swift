@@ -19,6 +19,14 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Finns posten? Läser bara attribut, inte själva hemligheten, så macOS frågar inte.
+    static func exists(_ account: String) -> Bool {
+        var q = query(account)
+        q[kSecReturnAttributes as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+    }
+
     @discardableResult
     static func set(_ value: String, for account: String) -> Bool {
         SecItemDelete(query(account) as CFDictionary)

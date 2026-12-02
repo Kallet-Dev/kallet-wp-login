@@ -22,6 +22,13 @@ public struct PastedConfig: Codable, Equatable {
     public var user: String
     public var secret: String
 
+    public init(name: String, url: String, user: String, secret: String) {
+        self.name = name
+        self.url = url
+        self.user = user
+        self.secret = secret
+    }
+
     public static func parse(_ text: String) -> PastedConfig? {
         guard let data = text.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(PastedConfig.self, from: data)
@@ -48,7 +55,13 @@ public enum LoginLink {
         return bytes.map { String(format: "%02x", $0) }.joined()
     }
 
-    public static func makeURL(siteURL: String, user: String, secret: String,
+    /// `.login` loggar in. `.check` bara kontrollerar att pluginet, nyckeln och användaren stämmer.
+    public enum Mode {
+        case login, check
+        var flag: String { self == .login ? "kallet_login" : "kallet_check" }
+    }
+
+    public static func makeURL(siteURL: String, user: String, secret: String, mode: Mode = .login,
                                now: Date = Date(), nonce: String = makeNonce()) -> URL? {
         var base = siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if !base.contains("://") { base = "https://" + base }
@@ -57,6 +70,6 @@ public enum LoginLink {
 
         let ts = String(Int(now.timeIntervalSince1970))
         let sig = signature(secret: secret, user: user, ts: ts, nonce: nonce)
-        return URL(string: "\(base)/?kallet_login=1&u=\(encode(user))&t=\(ts)&n=\(nonce)&s=\(sig)")
+        return URL(string: "\(base)/?\(mode.flag)=1&u=\(encode(user))&t=\(ts)&n=\(nonce)&s=\(sig)")
     }
 }

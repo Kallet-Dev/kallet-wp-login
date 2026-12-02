@@ -15,7 +15,7 @@ final class SettingsWindowController: NSObject {
 
     init(store: SiteStore) {
         self.store = store
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 330),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 330),
                           styleMask: [.titled, .closable],
                           backing: .buffered, defer: false)
         super.init()
@@ -40,7 +40,9 @@ final class SettingsWindowController: NSObject {
 
         let pasteButton = NSButton(title: "Klistra in från urklipp", target: self, action: #selector(pasteConfig))
         let deleteButton = NSButton(title: "Ta bort", target: self, action: #selector(deleteSite))
-        let topRow = NSStackView(views: [sitePopup, pasteButton, deleteButton])
+        let exportButton = NSButton(title: "Kopiera alla", target: self, action: #selector(exportAll))
+        exportButton.toolTip = "Kopierar alla sajter och nycklar till urklipp, så att du kan klistra in dem på iPhone"
+        let topRow = NSStackView(views: [sitePopup, pasteButton, exportButton, deleteButton])
         topRow.orientation = .horizontal
         topRow.spacing = 8
 
@@ -132,8 +134,8 @@ final class SettingsWindowController: NSObject {
         urlField.stringValue = current?.url ?? "https://"
         userField.stringValue = current?.user ?? ""
         secretField.stringValue = ""
-        let hasSecret = current.map { store.secret(for: $0) != nil } ?? false
-        secretField.placeholderString = hasSecret ? "Sparad i nyckelringen" : "Klistra in nyckeln"
+        let hasSecret = current.map { store.hasSecret(for: $0) } ?? false
+        secretField.placeholderString = hasSecret ? "Sparad" : "Klistra in nyckeln"
     }
 
     // MARK: Åtgärder
@@ -181,6 +183,29 @@ final class SettingsWindowController: NSObject {
         store.upsert(site, secret: c.secret)
         current = site
         reload()
+    }
+
+    /// Alla sajter med nycklar som JSON i urklipp. Via Handoff kan du klistra in dem direkt på iPhone.
+    @objc private func exportAll() {
+        var configs: [PastedConfig] = []
+        var missing: [String] = []
+        for site in store.sites {
+            if let secret = store.secret(for: site) {
+                configs.append(PastedConfig(name: site.name, url: site.url, user: site.user, secret: secret))
+            } else {
+                missing.append(site.name)
+            }
+        }
+        guard !configs.isEmpty, let data = try? JSONEncoder().encode(configs),
+              let json = String(data: data, encoding: .utf8) else {
+            Opener.alert("Inget att kopiera", "Inga sajter med sparad nyckel hittades.")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(json, forType: .string)
+        let note = missing.isEmpty ? "" : "\n\nUtan nyckel och därför utelämnade: \(missing.joined(separator: ", "))."
+        Opener.alert("\(configs.count) sajter kopierade",
+                     "Klistra in dem i Kallet Login på iPhone. Urklippet innehåller nycklarna, så klistra inte in dem någon annanstans." + note)
     }
 
     @objc private func browserChanged() {
