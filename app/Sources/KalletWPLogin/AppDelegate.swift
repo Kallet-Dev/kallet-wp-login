@@ -6,6 +6,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var settings: SettingsWindowController?
     private let checker = SiteChecker()
+    private let updater = AppUpdater()
+    private var updateTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -17,6 +19,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+
+        // Sök efter ny version en stund efter start och sedan var sjätte timme.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.updater.check(userInitiated: false) }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            self?.updater.check(userInitiated: false)
+        }
     }
 
     /// Menyn byggs om varje gång den öppnas, så nya sajter syns direkt.
@@ -46,6 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let manage = NSMenuItem(title: "Hantera sajter…", action: #selector(showSettings), keyEquivalent: ",")
         manage.target = self
         menu.addItem(manage)
+        menu.addItem(.separator())
+        if let v = updater.installedVersion {
+            let restart = NSMenuItem(title: "Starta om för version \(v)", action: #selector(restartForUpdate), keyEquivalent: "")
+            restart.target = self
+            menu.addItem(restart)
+        }
+        let versionItem = NSMenuItem(title: "Version \(AppUpdater.currentVersion)", action: nil, keyEquivalent: "")
+        versionItem.isEnabled = false
+        menu.addItem(versionItem)
+        let checkItem = NSMenuItem(title: "Sök efter uppdatering…", action: #selector(checkForUpdate), keyEquivalent: "")
+        checkItem.target = self
+        menu.addItem(checkItem)
         menu.addItem(NSMenuItem(title: "Avsluta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
@@ -69,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let site = store.sites.first(where: { $0.id == id }) else { return }
         Opener.open(site, store: store)
     }
+
+    @objc private func checkForUpdate() { updater.check(userInitiated: true) }
+
+    @objc private func restartForUpdate() { updater.relaunch() }
 
     @objc private func showSettings() {
         if settings == nil { settings = SettingsWindowController(store: store) }

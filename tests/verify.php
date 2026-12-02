@@ -5,10 +5,10 @@ function add_action() {}
 require __DIR__ . '/../plugin/kallet-wp-login.php';
 
 $secret = 'testhemlighet';
-$user   = 'pelle+x@kallet.se';
+$user   = 'test+x@example.com';
 $ts     = '1700000000';
 $nonce  = 'abc123';
-$vector = '3909f8630855e3cd7ebad6e69eb0eb35b598afbe5725c89014df380ee801cf59'; // Samma som i Swift-testet.
+$vector = 'b6f356a5ace9b82fdec08c0bd25909848618491620aeeb369bbf2624caec9e69'; // Samma som i Swift-testet.
 
 $fail = 0;
 function check( $name, $got, $want ) {

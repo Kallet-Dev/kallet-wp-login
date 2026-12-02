@@ -2,9 +2,12 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
+ *
+ * Uppdaterar sig själv från GitHub-releaser (Kallet-Dev/kallet-wp-login). Stäng av med
+ * define( 'KALLET_LOGIN_NO_AUTOUPDATE', true ); i wp-config.php.
  *
  * Fungerar både som vanligt tillägg och som mu-plugin (lägg filen i wp-content/mu-plugins/).
  */
@@ -18,7 +21,7 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
-	const VERSION       = '0.2.0';
+	const VERSION       = '0.3.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -172,6 +175,13 @@ final class Kallet_WP_Login {
 				echo '<div class="notice notice-success"><p>Ny nyckel skapad. Uppdatera den i appen.</p></div>';
 			}
 		}
+		$update_note = '';
+		if ( class_exists( 'Kallet_WP_Login_Updater' ) ) {
+			if ( isset( $_POST['kallet_update_now'] ) && check_admin_referer( 'kallet_update_now' ) ) {
+				Kallet_WP_Login_Updater::run( true );
+			}
+			$update_note = Kallet_WP_Login_Updater::describe();
+		}
 		$user   = wp_get_current_user();
 		$config = wp_json_encode(
 			array(
@@ -191,11 +201,188 @@ final class Kallet_WP_Login {
 				<?php wp_nonce_field( 'kallet_regenerate' ); ?>
 				<?php submit_button( 'Skapa ny nyckel', 'secondary', 'kallet_regenerate', false ); ?>
 			</form>
+			<h2>Version</h2>
+			<p>Installerad version: <strong><?php echo esc_html( self::VERSION ); ?></strong><?php echo $update_note ? ' · ' . esc_html( $update_note ) : ''; ?></p>
+			<?php if ( class_exists( 'Kallet_WP_Login_Updater' ) ) : ?>
+			<form method="post">
+				<?php wp_nonce_field( 'kallet_update_now' ); ?>
+				<?php submit_button( 'Sök efter uppdatering nu', 'secondary', 'kallet_update_now', false ); ?>
+			</form>
+			<?php endif; ?>
 		</div>
 		<?php
 	}
 }
 
 Kallet_WP_Login::init();
+
+endif;
+
+if ( ! class_exists( 'Kallet_WP_Login_Updater' ) ) :
+
+/**
+ * Hämtar nya versioner från GitHub-releaser och byter ut den här filen.
+ * Skydd: bara https://github.com/Kallet-Dev/kallet-wp-login/releases/download/..., bara högre versionsnummer,
+ * filen måste ha rätt version i sitt huvud och vara giltig PHP innan den ersätter den gamla.
+ */
+final class Kallet_WP_Login_Updater {
+
+	const REPO       = 'Kallet-Dev/kallet-wp-login';
+	const ASSET      = 'kallet-wp-login.php';
+	const OPTION     = 'kallet_wp_login_update';
+	const HOOK       = 'kallet_wp_login_update_check';
+	const MAX_BYTES  = 262144;
+	const MIN_PERIOD = 3600; // Kontrollera högst en gång i timmen (om inte knappen används).
+
+	private static $file = '';
+
+	public static function init( $file ) {
+		self::$file = $file;
+		if ( defined( 'KALLET_LOGIN_NO_AUTOUPDATE' ) && KALLET_LOGIN_NO_AUTOUPDATE ) {
+			return;
+		}
+		add_action( self::HOOK, array( __CLASS__, 'run' ) );
+		add_action( 'init', array( __CLASS__, 'schedule' ) );
+	}
+
+	public static function schedule() {
+		if ( ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_event( time() + 300, 'twicedaily', self::HOOK );
+		}
+	}
+
+	/** Läser GitHubs svar och returnerar array( version, url ) eller en felkod (sträng). */
+	public static function pick_release( $json ) {
+		$r = json_decode( $json, true );
+		if ( ! is_array( $r ) || empty( $r['tag_name'] ) || ! is_string( $r['tag_name'] ) ) {
+			return 'bad_response';
+		}
+		if ( ! empty( $r['draft'] ) || ! empty( $r['prerelease'] ) ) {
+			return 'not_stable';
+		}
+		if ( ! preg_match( '/^v(\d+\.\d+\.\d+)$/', $r['tag_name'], $m ) ) {
+			return 'bad_tag';
+		}
+		$prefix = 'https://github.com/' . self::REPO . '/releases/download/';
+		foreach ( (array) ( isset( $r['assets'] ) ? $r['assets'] : array() ) as $a ) {
+			if ( isset( $a['name'], $a['browser_download_url'] ) && self::ASSET === $a['name']
+				&& is_string( $a['browser_download_url'] ) && 0 === strpos( $a['browser_download_url'], $prefix ) ) {
+				return array( $m[1], $a['browser_download_url'] );
+			}
+		}
+		return 'no_asset';
+	}
+
+	/** Kontrollerar en nedladdad fil innan den får ersätta den gamla. Returnerar true eller en felkod. */
+	public static function validate( $code, $version ) {
+		if ( ! is_string( $code ) || strlen( $code ) < 500 || strlen( $code ) > self::MAX_BYTES ) {
+			return 'bad_size';
+		}
+		if ( 0 !== strpos( $code, '<?php' ) ) {
+			return 'not_php';
+		}
+		$head = substr( $code, 0, 2048 );
+		if ( false === strpos( $head, 'Plugin Name: Kallet WP Login' )
+			|| ! preg_match( '/^\s*\*\s*Version:\s*' . preg_quote( $version, '/' ) . '\s*$/m', $head )
+			|| false === strpos( $code, "const VERSION       = '" . $version . "';" )
+			|| false === strpos( $code, 'final class Kallet_WP_Login ' ) ) {
+			return 'wrong_content';
+		}
+		try {
+			token_get_all( $code, TOKEN_PARSE ); // Kastar ParseError vid syntaxfel, kör ingen kod.
+		} catch ( \Throwable $e ) {
+			return 'syntax_error';
+		}
+		return true;
+	}
+
+	public static function run( $force = false ) {
+		$status = get_option( self::OPTION, array() );
+		if ( ! is_array( $status ) ) {
+			$status = array();
+		}
+		if ( ! $force && ! empty( $status['checked'] ) && time() - (int) $status['checked'] < self::MIN_PERIOD ) {
+			return;
+		}
+		$status = array( 'checked' => time(), 'result' => 'error', 'detail' => '' );
+
+		$res = wp_remote_get(
+			'https://api.github.com/repos/' . self::REPO . '/releases/latest',
+			array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Kallet-WP-Login/' . Kallet_WP_Login::VERSION ) )
+		);
+		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+			$status['detail'] = 'Kunde inte nå GitHub.';
+			return self::finish( $status );
+		}
+		$pick = self::pick_release( wp_remote_retrieve_body( $res ) );
+		if ( ! is_array( $pick ) ) {
+			$status['detail'] = 'Oväntat svar från GitHub (' . $pick . ').';
+			return self::finish( $status );
+		}
+		list( $version, $url ) = $pick;
+		if ( version_compare( $version, Kallet_WP_Login::VERSION, '<=' ) ) {
+			$status['result'] = 'current';
+			return self::finish( $status );
+		}
+
+		$dl = wp_remote_get( $url, array( 'timeout' => 20 ) );
+		if ( is_wp_error( $dl ) || 200 !== (int) wp_remote_retrieve_response_code( $dl ) ) {
+			$status['detail'] = 'Nedladdningen misslyckades.';
+			return self::finish( $status );
+		}
+		$code = wp_remote_retrieve_body( $dl );
+		$ok   = self::validate( $code, $version );
+		if ( true !== $ok ) {
+			$status['detail'] = 'Den nya filen avvisades (' . $ok . ').';
+			return self::finish( $status );
+		}
+
+		$file = self::$file;
+		if ( '' === $file || ! is_writable( $file ) || ! is_writable( dirname( $file ) ) ) {
+			$status['detail'] = 'Filen går inte att skriva. Ersätt den för hand med version ' . $version . '.';
+			return self::finish( $status );
+		}
+		$tmp = $file . '.new';
+		if ( false === file_put_contents( $tmp, $code ) ) {
+			$status['detail'] = 'Kunde inte skriva den nya filen.';
+			return self::finish( $status );
+		}
+		@chmod( $tmp, fileperms( $file ) & 0777 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		if ( ! rename( $tmp, $file ) ) {
+			@unlink( $tmp ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$status['detail'] = 'Kunde inte byta ut filen.';
+			return self::finish( $status );
+		}
+		if ( function_exists( 'opcache_invalidate' ) ) {
+			@opcache_invalidate( $file, true ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$status['result'] = 'updated';
+		$status['detail'] = 'Uppdaterad från ' . Kallet_WP_Login::VERSION . ' till ' . $version . '.';
+		return self::finish( $status );
+	}
+
+	private static function finish( $status ) {
+		update_option( self::OPTION, $status, false );
+	}
+
+	/** Kort text om senaste kontrollen, för inställningssidan. */
+	public static function describe() {
+		$s = get_option( self::OPTION, array() );
+		if ( empty( $s['checked'] ) ) {
+			return 'Ingen kontroll gjord än.';
+		}
+		$when = wp_date( 'Y-m-d H:i', (int) $s['checked'] );
+		switch ( isset( $s['result'] ) ? $s['result'] : '' ) {
+			case 'current':
+				return 'Senaste versionen (kontrollerad ' . $when . ').';
+			case 'updated':
+				return $s['detail'] . ' (' . $when . ').';
+			default:
+				return 'Uppdatering misslyckades: ' . ( isset( $s['detail'] ) ? $s['detail'] : '' ) . ' (' . $when . ').';
+		}
+	}
+}
+
+Kallet_WP_Login_Updater::init( __FILE__ );
 
 endif;
