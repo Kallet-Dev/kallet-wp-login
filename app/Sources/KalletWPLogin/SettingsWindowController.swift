@@ -202,7 +202,7 @@ final class SettingsWindowController: NSObject {
         let url = urlField.stringValue.trimmingCharacters(in: .whitespaces)
         let user = userField.stringValue.trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !url.isEmpty, !user.isEmpty else {
-            Opener.alert("Fyll i namn, adress och användare", "")
+            Opener.alert("Fyll först i sajtens uppgifter", "Skriv Namn, Adress och Användare högst upp. Nyckeln kan du klistra in senare. Klicka sedan på knappen igen.")
             return false
         }
         // Ny sajt med en adress som redan finns uppdaterar den i stället för att skapa en dubblett.
