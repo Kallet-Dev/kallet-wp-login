@@ -2,7 +2,7 @@ import AppKit
 import KalletLoginCore
 
 /// Laddar upp pluginet som följer med i appen till en sajt via SFTP, FTPS eller FTP.
-/// Använder macOS egen `curl`. Uppgifterna går via stdin, så lösenordet syns inte för andra program.
+/// Använder macOS egen `curl` för FTP/FTPS och `ssh` för SFTP. Uppgifterna går via stdin, så lösenordet syns inte för andra program.
 enum PluginInstaller {
     enum Outcome {
         case success
@@ -20,6 +20,10 @@ enum PluginInstaller {
 
         guard let file = bundledPlugin() else {
             done(.failure("Pluginet följer inte med den här kopian av appen. Hämta appen från GitHub-releasen."))
+            return
+        }
+        if config.proto == "sftp" {
+            installViaSSH(config, password: password, file: file, completion: completion)
             return
         }
         guard let curlConfig = PluginUpload.curlConfig(config, password: password, localFile: file.path) else {
@@ -40,6 +44,69 @@ enum PluginInstaller {
             let errText = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
             p.waitUntilExit()
             done(outcome(for: p.terminationStatus, stderr: errText, proto: config.proto))
+        }
+    }
+
+    /// macOS egen curl saknar SFTP, så SFTP går via `ssh`. Lösenordet ges via SSH_ASKPASS.
+    private static func installViaSSH(_ config: UploadConfig, password: String, file: URL,
+                                      completion: @escaping (Outcome) -> Void) {
+        func done(_ o: Outcome) { DispatchQueue.main.async { completion(o) } }
+        guard let t = PluginUpload.sshTarget(config) else {
+            done(.failure("Kontrollera server, port, användarnamn och mapp."))
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fm = FileManager.default
+            let tmp = fm.temporaryDirectory.appendingPathComponent("kallet-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: tmp) }
+            do {
+                try fm.createDirectory(at: tmp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                let ask = tmp.appendingPathComponent("ask.sh")
+                try "#!/bin/sh\nprintf '%s\\n' \"$KALLET_PW\"\n".write(to: ask, atomically: true, encoding: .utf8)
+                try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: ask.path)
+                guard let input = try? FileHandle(forReadingFrom: file) else { done(.failure("Kunde inte läsa pluginet.")); return }
+
+                let remote = "'" + t.dir + "'"
+                var args = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "PubkeyAuthentication=no",
+                            "-o", "PreferredAuthentications=password,keyboard-interactive",
+                            "-o", "NumberOfPasswordPrompts=1", "-o", "ConnectTimeout=15"]
+                if !t.port.isEmpty { args += ["-p", t.port] }
+                args += ["\(config.user.trimmingCharacters(in: .whitespaces))@\(t.host)",
+                         "mkdir -p \(remote) && cat > \(remote)/\(PluginUpload.fileName)"]
+
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+                p.arguments = args
+                var env = ProcessInfo.processInfo.environment
+                env["SSH_ASKPASS"] = ask.path
+                env["SSH_ASKPASS_REQUIRE"] = "force"
+                env["DISPLAY"] = env["DISPLAY"] ?? "kallet"
+                env["KALLET_PW"] = password
+                p.environment = env
+                p.standardInput = input
+                let err = Pipe()
+                p.standardError = err
+                p.standardOutput = FileHandle.nullDevice
+                try p.run()
+                let errText = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                p.waitUntilExit()
+                if p.terminationStatus == 0 { done(.success); return }
+                let low = errText.lowercased()
+                if low.contains("host key verification failed") {
+                    done(.unknownHostKey)
+                } else if low.contains("permission denied") {
+                    done(.failure("Fel användarnamn eller lösenord."))
+                } else if low.contains("could not resolve") {
+                    done(.failure("Hittar inte servern. Kontrollera adressen."))
+                } else if low.contains("refused") || low.contains("timed out") {
+                    done(.failure("Kunde inte ansluta. Kontrollera servern och porten."))
+                } else {
+                    let line = errText.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last.map(String.init) ?? ""
+                    done(.failure("Uppladdningen misslyckades (kod \(p.terminationStatus)). \(line)"))
+                }
+            } catch {
+                done(.failure("Kunde inte starta uppladdningen."))
+            }
         }
     }
 

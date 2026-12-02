@@ -51,6 +51,22 @@ public enum PluginUpload {
         }
     }
 
+    /// Värd, port och mapp för SFTP via ssh. Mappen är absolut om den börjar med "/", annars relativ hemmappen.
+    public static func sshTarget(_ c: UploadConfig) -> (host: String, port: String, dir: String)? {
+        var host = c.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        if host.lowercased().hasPrefix("sftp://") { host.removeFirst(7) }
+        while host.hasSuffix("/") { host.removeLast() }
+        let user = c.user.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty, !host.contains(" "), !host.contains("/"), !host.hasPrefix("-"),
+              !user.isEmpty, !user.contains(" "), !user.hasPrefix("-"), !user.contains("@") else { return nil }
+        let port = c.port.trimmingCharacters(in: .whitespaces)
+        guard port.isEmpty || (port.allSatisfy(\.isNumber) && (1...65535).contains(Int(port) ?? 0)) else { return nil }
+        let dir = c.dir.trimmingCharacters(in: .whitespacesAndNewlines)
+        let segs = dir.split(separator: "/").map(String.init).filter { $0 != "." && $0 != ".." && !$0.isEmpty }
+        guard !segs.isEmpty, !segs.contains(where: { $0.contains("'") || $0.contains("\n") }) else { return nil }
+        return (host, port, (dir.hasPrefix("/") ? "/" : "") + segs.joined(separator: "/"))
+    }
+
     /// Värde inom citattecken för curls konfigurationsformat.
     static func quote(_ s: String) -> String {
         var out = "\""
