@@ -4,12 +4,14 @@ import KalletLoginCore
 enum SiteStatus {
     case unknown
     case ok(String)      // pluginets version
+    case legacy          // gammalt plugin: inloggning fungerar, men ingen statuskontroll och ingen autouppdatering
     case failed(String)  // orsak på svenska
 
     var color: NSColor {
         switch self {
         case .unknown: return .systemGray
         case .ok: return .systemGreen
+        case .legacy: return .systemOrange
         case .failed: return .systemRed
         }
     }
@@ -18,6 +20,7 @@ enum SiteStatus {
         switch self {
         case .unknown: return "Kontrollerar…"
         case .ok(let v): return "Fungerar (plugin \(v))"
+        case .legacy: return "Gammalt plugin. Inloggning fungerar troligen, men ersätt pluginet med den senaste versionen för kontroll och automatiska uppdateringar."
         case .failed(let why): return why
         }
     }
@@ -68,9 +71,27 @@ final class SiteChecker {
                     }
                 }
             } else {
-                status = .failed("Pluginet saknas eller behöver uppdateras (0.2.0).")
+                // Inget JSON-svar: antingen gammalt plugin eller inget alls. Ett gammalt plugin nekar en
+                // ogiltig länk med ett tydligt meddelande, medan en sajt utan plugin bara visar startsidan.
+                self?.probeLegacy(site) { legacy in
+                    let s: SiteStatus = legacy ? .legacy : .failed("Pluginet saknas på sajten.")
+                    DispatchQueue.main.async { self?.finish(site, s, completion) }
+                }
+                return
             }
             DispatchQueue.main.async { self?.finish(site, status, completion) }
+        }.resume()
+    }
+
+    private func probeLegacy(_ site: Site, _ done: @escaping (Bool) -> Void) {
+        var base = site.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !base.contains("://") { base = "https://" + base }
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: "\(base)/?kallet_login=1&u=probe&t=1&n=probeprobe0000&s=0") else { done(false); return }
+        session.dataTask(with: url) { data, response, _ in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            done((code == 403 || code == 429) && body.contains("Länken är ogiltig"))
         }.resume()
     }
 
