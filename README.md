@@ -24,7 +24,7 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 ## Hur uppdateringarna går till
 
 1. Höj versionen i `VERSION` och i pluginets huvud (`Version:` och `const VERSION`). Samma nummer måste stå på båda ställena.
-2. Pusha till `main`. GitHub Actions (`.github/workflows/release.yml`) kör testerna, bygger Mac-appen (Apple Silicon och Intel) och skapar releasen `vX.Y.Z` med `kallet-wp-login.php` och `Kallet-WP-Login-mac.zip`. En redan släppt version skrivs aldrig över.
+2. Pusha till `main`. GitHub Actions (`.github/workflows/release.yml`) kör testerna, bygger Mac-appen (Apple Silicon) och skapar releasen `vX.Y.Z` med `kallet-wp-login.php` och `Kallet-WP-Login-mac.zip`. En redan släppt version skrivs aldrig över.
 3. Sajterna kontrollerar releasen två gånger per dygn via WP-cron, och Mac-appen vid start och var sjätte timme.
 
 Pluginet byter bara ut sig själv om filen kommer från `github.com/Kallet-Dev/kallet-wp-login/releases/download/`, har ett högre versionsnummer, har rätt innehåll och är giltig PHP. Repot måste vara publikt för att sajterna ska kunna hämta uppdateringar utan inloggning.
