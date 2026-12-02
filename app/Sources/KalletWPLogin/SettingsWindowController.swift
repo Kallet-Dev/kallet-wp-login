@@ -18,6 +18,7 @@ final class SettingsWindowController: NSObject {
     private let ftpPassField = NSSecureTextField()
     private let dirField = NSTextField()
     private var installButton: NSButton?
+    private var deleteBtn: NSButton?
     private var current: Site? // nil = ny sajt
 
     init(store: SiteStore) {
@@ -47,6 +48,7 @@ final class SettingsWindowController: NSObject {
 
         let pasteButton = NSButton(title: "Klistra in från urklipp", target: self, action: #selector(pasteConfig))
         let deleteButton = NSButton(title: "Ta bort", target: self, action: #selector(deleteSite))
+        deleteBtn = deleteButton
         let exportButton = NSButton(title: "Kopiera alla", target: self, action: #selector(exportAll))
         exportButton.toolTip = "Kopierar alla sajter och nycklar till urklipp, så att du kan klistra in dem på iPhone"
         let topRow = NSStackView(views: [sitePopup, pasteButton, exportButton, deleteButton])
@@ -82,7 +84,9 @@ final class SettingsWindowController: NSObject {
             item.representedObject = id
             protoPopup.menu?.addItem(item)
         }
-        portField.placeholderString = "22 för SFTP, 21 för FTP"
+        portField.placeholderString = "22"
+        protoPopup.target = self
+        protoPopup.action = #selector(protoChanged)
         dirField.placeholderString = "/app_1234/wp-content/mu-plugins"
         let ftpHeading = NSTextField(labelWithString: "Ladda upp pluginet från appen (valfritt)")
         ftpHeading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
@@ -168,6 +172,7 @@ final class SettingsWindowController: NSObject {
     }
 
     private func fillFields() {
+        deleteBtn?.isEnabled = current != nil
         nameField.stringValue = current?.name ?? ""
         urlField.stringValue = current?.url ?? "https://"
         userField.stringValue = current?.user ?? ""
@@ -188,13 +193,23 @@ final class SettingsWindowController: NSObject {
 
     // MARK: Åtgärder
 
+    @objc private func protoChanged() {
+        let id = protoPopup.selectedItem?.representedObject as? String
+        portField.placeholderString = id == "sftp" ? "22" : "21"
+    }
+
     @objc private func siteChanged() {
         let id = sitePopup.selectedItem?.representedObject as? UUID
         current = id.flatMap { id in store.sites.first { $0.id == id } }
         fillFields()
     }
 
-    @objc private func saveSite() { _ = doSave() }
+    @objc private func saveSite() {
+        let isNew = current == nil && store.site(withURL: urlField.stringValue.trimmingCharacters(in: .whitespaces)) == nil
+        guard doSave(), let site = current else { return }
+        Opener.alert(isNew ? "\(site.name) är tillagd" : "\(site.name) är sparad",
+                     "Sajten finns i menyn. Pricken blir grön om pluginet är installerat och nyckeln stämmer.")
+    }
 
     /// Sparar sajten och, om en server är ifylld, uppladdningsuppgifterna. Returnerar false om något saknas.
     private func doSave() -> Bool {
@@ -285,6 +300,13 @@ final class SettingsWindowController: NSObject {
 
     @objc private func deleteSite() {
         guard let cur = current else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Ta bort \(cur.name)?"
+        a.informativeText = "Sajten och dess sparade nyckel tas bort från den här Macen. Själva sajten och pluginet på den påverkas inte."
+        a.addButton(withTitle: "Ta bort")
+        a.addButton(withTitle: "Avbryt")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
         store.remove(cur)
         current = nil
         reload()
