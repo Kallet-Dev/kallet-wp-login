@@ -42,3 +42,17 @@ final class PluginUploadTests: XCTestCase {
         XCTAssertNil(sites[0].upload)
     }
 }
+
+final class SSHTargetTests: XCTestCase {
+    func testRelativeAndAbsolute() {
+        let a = PluginUpload.sshTarget(UploadConfig(proto: "sftp", host: "h.example", port: "22017", user: "u", dir: "wp-content/mu-plugins"))
+        XCTAssertEqual(a?.dir, "wp-content/mu-plugins")
+        XCTAssertEqual(a?.port, "22017")
+        let b = PluginUpload.sshTarget(UploadConfig(proto: "sftp", host: "h.example", port: "", user: "u", dir: "/app_1/../wp-content/mu-plugins"))
+        XCTAssertEqual(b?.dir, "/app_1/wp-content/mu-plugins")
+    }
+    func testRejectsUnsafe() {
+        XCTAssertNil(PluginUpload.sshTarget(UploadConfig(proto: "sftp", host: "-oProxy", port: "", user: "u", dir: "a")))
+        XCTAssertNil(PluginUpload.sshTarget(UploadConfig(proto: "sftp", host: "h", port: "", user: "u", dir: "a'b")))
+    }
+}
