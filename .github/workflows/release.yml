@@ -1,0 +1,87 @@
+name: Release
+
+# Varje push till main med ett nytt nummer i filen VERSION testas, byggs och släpps automatiskt.
+# Sajterna (pluginet) och Mac-appen hämtar sedan den senaste releasen själva.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Versionsnumren stämmer överallt
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          grep -q "^ \* Version: $V\$" plugin/kallet-wp-login.php
+          grep -q "const VERSION       = '$V';" plugin/kallet-wp-login.php
+      - name: Pluginets tester
+        run: |
+          php -l plugin/kallet-wp-login.php
+          php tests/verify.php
+          php tests/updater.php
+          for c in ok badkey nouser nocheck; do php tests/check_mode.php "$c"; done
+
+  build-mac:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Appens tester
+        run: cd app && swift test
+      - name: Bygg appen (Apple Silicon och Intel)
+        run: UNIVERSAL=1 scripts/build-app.sh
+      - name: Packa
+        run: ditto -c -k --keepParent "build/Kallet WP Login.app" Kallet-WP-Login-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: Kallet-WP-Login-mac.zip
+
+  release:
+    needs: [prepare, test, build-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-app
+      - name: Skapa release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release create "v$V" \
+            --target "$GITHUB_SHA" \
+            --title "Kallet WP Login $V" \
+            --notes "Plugin och Mac-app $V. Sajterna och appen uppdaterar sig själva." \
+            plugin/kallet-wp-login.php \
+            Kallet-WP-Login-mac.zip

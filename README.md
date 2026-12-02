@@ -1,47 +1,45 @@
 # Kallet WP Login
 
-Menyradsapp för macOS: välj en WordPress-sajt i menyn och bli inloggad i wp-admin med ett klick.
+Menyradsapp för macOS (och en webbapp för iPhone): välj en WordPress-sajt och bli inloggad i wp-admin med ett klick.
 
-## Hur det fungerar
+## Så fungerar det
 
 Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hemlig nyckel. När du väljer en sajt skapar appen en länk som är signerad med nyckeln (HMAC-SHA256) och öppnar den i webbläsaren. Pluginet kontrollerar signaturen och loggar in användaren.
 
 - Länken gäller i 60 sekunder och kan bara användas en gång.
-- Nycklarna ligger i en fil som bara ditt användarkonto kan läsa (`~/Library/Application Support/KalletWPLogin/secrets.json`, rättigheter 0600), så macOS frågar aldrig om lösenord, även om appen byggs om. Nycklar som sparats i nyckelringen av en äldre version flyttas dit automatiskt. Inga inloggningslösenord sparas.
 - Fungerar med 2FA, eftersom länken går förbi inloggningssidan.
 - Kräver HTTPS på sajten. Efter 10 felaktiga försök från samma IP blockeras den i 5 minuter.
 - Nyckeln gäller en sajt åt gången. Den som har den kan logga in som valfri användare på just den sajten, så behandla den som ett lösenord.
+- Mac-appen sparar nycklarna i en fil som bara ditt användarkonto kan läsa (`~/Library/Application Support/KalletWPLogin/secrets.json`, rättigheter 0600), så macOS frågar aldrig om lösenord. Nycklar som sparats i nyckelringen av en äldre version flyttas dit automatiskt.
+- Statusprickar i menyn: grön om sajten går att logga in på, röd annars (håll muspekaren över namnet för orsaken).
 
-## Installera pluginet på en sajt
+## Installera
 
-1. Kopiera `plugin/kallet-wp-login.php` till `wp-content/mu-plugins/` (eller ladda upp som vanligt tillägg).
-2. Gå till **Verktyg → Kallet WP Login** och kopiera rutan med konfiguration.
-3. Valfritt: sätt `define( 'KALLET_LOGIN_SECRET', '...minst 32 tecken...' );` i wp-config.php så hamnar nyckeln inte i databasen.
+**Mac-appen:** hämta `Kallet-WP-Login-mac.zip` från [Releases](../../releases/latest), packa upp, flytta *Kallet WP Login* till Program. Första gången: högerklicka → Öppna (appen är inte notariserad). Därefter uppdaterar den sig själv (menyn visar version och har *Sök efter uppdatering…*).
 
-## Bygg appen
+**Pluginet på en sajt:** hämta `kallet-wp-login.php` från samma release och lägg den i `wp-content/mu-plugins/` (eller som vanligt tillägg). Därefter uppdaterar den sig själv från GitHub-releaser. Stäng av med `define( 'KALLET_LOGIN_NO_AUTOUPDATE', true );` i wp-config.php. Gå sedan till **Verktyg → Kallet WP Login**, kopiera konfigurationen och klistra in den i appen (**Hantera sajter… → Klistra in från urklipp**).
 
-```sh
-scripts/build-app.sh
-```
+**iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.
 
-Skapar `build/Kallet WP Login.app`. Gränssnittet är skrivet med AppKit, så det räcker med Command Line Tools (ingen Xcode). Flytta den till Program och starta den. Första gången: högerklicka → Öppna, eftersom appen inte är notariserad.
+## Hur uppdateringarna går till
 
-Lägg till sajter via **Hantera sajter…** i menyn, antingen med knappen *Klistra in från urklipp* eller för hand. Under Webbläsare kan du välja vilken webbläsare länkarna ska öppnas i.
+1. Höj versionen i `VERSION` och i pluginets huvud (`Version:` och `const VERSION`). Samma nummer måste stå på båda ställena.
+2. Pusha till `main`. GitHub Actions (`.github/workflows/release.yml`) kör testerna, bygger Mac-appen (Apple Silicon och Intel) och skapar releasen `vX.Y.Z` med `kallet-wp-login.php` och `Kallet-WP-Login-mac.zip`. En redan släppt version skrivs aldrig över.
+3. Sajterna kontrollerar releasen två gånger per dygn via WP-cron, och Mac-appen vid start och var sjätte timme.
 
-## iPhone
-
-`web/kallet-login.html` är en webbapp med samma funktion för iPhone. I Mac-appen: Hantera sajter → Kopiera alla. Klistra in i webbappen (Handoff delar urklippet mellan Mac och iPhone).
-
-## Statusprickar
-
-I Mac-appens meny visar en grön eller röd prick om sajten går att logga in på. Appen frågar pluginet (`?kallet_check=1`, kräver plugin 0.2.0 eller senare) om pluginet, nyckeln och användaren stämmer, utan att logga in. Rött visar orsaken när du håller muspekaren över namnet. iPhone-webbappen kan inte göra kontrollen eftersom sidan inte får anropa andra adresser.
+Pluginet byter bara ut sig själv om filen kommer från `github.com/Kallet-Dev/kallet-wp-login/releases/download/`, har ett högre versionsnummer, har rätt innehåll och är giltig PHP. Repot måste vara publikt för att sajterna ska kunna hämta uppdateringar utan inloggning.
 
 ## Tester
 
 ```sh
-php tests/verify.php          # pluginets signaturkontroll
+php tests/verify.php          # signaturkontroll
+php tests/updater.php         # uppdateringens skydd
 php tests/check_mode.php ok   # kontrolläget (ok, badkey, nouser, nocheck)
 cd app && swift test          # appens länkbygge, samma testvektor
 ```
 
-Båda testen använder samma signaturvektor, så appen och pluginet kan inte glida isär utan att något går sönder.
+Båda sidor använder samma signaturvektor, så appen och pluginet kan inte glida isär utan att något går sönder.
+
+## Bygga för hand
+
+`scripts/build-app.sh` bygger `build/Kallet WP Login.app` (Command Line Tools räcker).

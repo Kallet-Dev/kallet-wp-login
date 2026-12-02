@@ -4,15 +4,15 @@ import XCTest
 final class LoginLinkTests: XCTestCase {
     // Samma vektor som tests/verify.php (beräknad oberoende med Python).
     func testSignatureMatchesPluginVector() {
-        let sig = LoginLink.signature(secret: "testhemlighet", user: "pelle+x@kallet.se", ts: "1700000000", nonce: "abc123")
-        XCTAssertEqual(sig, "3909f8630855e3cd7ebad6e69eb0eb35b598afbe5725c89014df380ee801cf59")
+        let sig = LoginLink.signature(secret: "testhemlighet", user: "test+x@example.com", ts: "1700000000", nonce: "abc123")
+        XCTAssertEqual(sig, "b6f356a5ace9b82fdec08c0bd25909848618491620aeeb369bbf2624caec9e69")
     }
 
     func testURLEncodesPlusAndAt() throws {
-        let url = try XCTUnwrap(LoginLink.makeURL(siteURL: "example.com/", user: "pelle+x@kallet.se", secret: "testhemlighet",
+        let url = try XCTUnwrap(LoginLink.makeURL(siteURL: "example.com/", user: "test+x@example.com", secret: "testhemlighet",
                                                   now: Date(timeIntervalSince1970: 1_700_000_000), nonce: "abc123"))
         XCTAssertEqual(url.absoluteString,
-            "https://example.com/?kallet_login=1&u=pelle%2Bx%40kallet.se&t=1700000000&n=abc123&s=3909f8630855e3cd7ebad6e69eb0eb35b598afbe5725c89014df380ee801cf59")
+            "https://example.com/?kallet_login=1&u=test%2Bx%40example.com&t=1700000000&n=abc123&s=b6f356a5ace9b82fdec08c0bd25909848618491620aeeb369bbf2624caec9e69")
     }
 
     func testCheckModeUsesCheckFlag() throws {
