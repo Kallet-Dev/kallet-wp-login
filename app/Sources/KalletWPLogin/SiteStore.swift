@@ -41,9 +41,24 @@ final class SiteStore {
 
     func secret(for site: Site) -> String? { SecretStore.get(site.id.uuidString) }
 
-    /// FTP/SFTP-lösenord för uppladdning av pluginet. Ligger i samma skyddade fil som nycklarna.
-    func ftpPassword(for site: Site) -> String? { SecretStore.stored("ftp-" + site.id.uuidString) }
-    func setFTPPassword(_ password: String, for site: Site) { SecretStore.set(password, for: "ftp-" + site.id.uuidString) }
+    /// FTP/SFTP-lösenord delas av alla sajter på samma webbhotell (protokoll, server, port och användare).
+    static func hostingKey(_ c: UploadConfig) -> String {
+        "ftp-host-\(c.proto)|\(c.host.trimmingCharacters(in: .whitespaces).lowercased())|\(c.port.trimmingCharacters(in: .whitespaces))|\(c.user.trimmingCharacters(in: .whitespaces))"
+    }
+    func ftpPassword(for c: UploadConfig, site: Site?) -> String? {
+        SecretStore.stored(SiteStore.hostingKey(c)) ?? site.flatMap { SecretStore.stored("ftp-" + $0.id.uuidString) }
+    }
+    func setFTPPassword(_ password: String, for c: UploadConfig) { SecretStore.set(password, for: SiteStore.hostingKey(c)) }
+
+    /// Webbhotell som redan används av någon sajt, utan dubbletter.
+    var hostings: [UploadConfig] {
+        var seen = Set<String>()
+        var out: [UploadConfig] = []
+        for u in sites.compactMap({ $0.upload }) where !u.host.isEmpty && !u.user.isEmpty {
+            if seen.insert(SiteStore.hostingKey(u)).inserted { out.append(u) }
+        }
+        return out
+    }
 
     func hasSecret(for site: Site) -> Bool { SecretStore.has(site.id.uuidString) }
 

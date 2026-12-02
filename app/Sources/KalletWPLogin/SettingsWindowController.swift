@@ -2,7 +2,7 @@ import AppKit
 import KalletLoginCore
 
 /// Fönstret "Hantera sajter", byggt med AppKit så att det inte kräver SwiftUI-makron.
-final class SettingsWindowController: NSObject {
+final class SettingsWindowController: NSObject, NSTextFieldDelegate {
     private let store: SiteStore
     private let window: NSWindow
     private let sitePopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -16,14 +16,19 @@ final class SettingsWindowController: NSObject {
     private let portField = NSTextField()
     private let ftpUserField = NSTextField()
     private let ftpPassField = NSSecureTextField()
-    private let dirField = NSTextField()
+    private let dirField = NSComboBox()
+    private let hostingPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let ftpBox = NSStackView()
+    private var ftpToggle: NSButton?
+    private var findButton: NSButton?
+    private var mainStack: NSStackView?
     private var installButton: NSButton?
     private var deleteBtn: NSButton?
     private var current: Site? // nil = ny sajt
 
     init(store: SiteStore) {
         self.store = store
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 640),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 360),
                           styleMask: [.titled, .closable],
                           backing: .buffered, defer: false)
         super.init()
@@ -78,47 +83,74 @@ final class SettingsWindowController: NSObject {
         browserRow.orientation = .horizontal
         browserRow.spacing = 10
 
-        // Uppladdning av pluginet via FTP/SFTP (valfritt).
+        // Uppladdning av pluginet via FTP/SFTP. Dold tills man behöver den.
         for (title, id) in [("SFTP (säkrast)", "sftp"), ("FTPS (FTP med kryptering)", "ftps"), ("FTP (okrypterat)", "ftp")] {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             item.representedObject = id
             protoPopup.menu?.addItem(item)
         }
-        portField.placeholderString = "22"
         protoPopup.target = self
         protoPopup.action = #selector(protoChanged)
-        dirField.placeholderString = "/app_1234/wp-content/mu-plugins"
-        let ftpHeading = NSTextField(labelWithString: "Ladda upp pluginet från appen (valfritt)")
-        ftpHeading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let ftpHint = NSTextField(wrappingLabelWithString: "Fyll i uppgifterna från webbhotellet. Mappen skriver du som i ditt FTP-program, till exempel /app_1234/wp-content/mu-plugins. Uppgifterna sparas bara på den här Macen.")
+        hostingPopup.target = self
+        hostingPopup.action = #selector(hostingChanged)
+        portField.placeholderString = "22"
+        dirField.placeholderString = "wp-content/mu-plugins"
+        dirField.completes = true
+        ftpUserField.delegate = self
+
+        let toggle = NSButton(title: "▸  Installera pluginet från appen", target: self, action: #selector(toggleFTP))
+        toggle.isBordered = false
+        toggle.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        ftpToggle = toggle
+
+        let ftpHint = NSTextField(wrappingLabelWithString: "Fyll i uppgifterna från webbhotellet. Fyller du också i namn, adress och användare högst upp skapar appen en nyckel och sparar sajten, så du behöver inte kopiera något från WordPress. Uppgifterna sparas bara på den här Macen.")
         ftpHint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         ftpHint.textColor = .secondaryLabelColor
+        let find = NSButton(title: "Hitta mappen", target: self, action: #selector(findFolders))
+        find.toolTip = "Letar efter wp-content på servern (bara SFTP)"
+        findButton = find
+        let dirRow = NSStackView(views: [dirField, find])
+        dirRow.orientation = .horizontal
+        dirRow.spacing = 8
         let ftpGrid = NSGridView(views: [
+            [label("Webbhotell"), hostingPopup],
             [label("Protokoll"), protoPopup],
             [label("Server"), hostField],
             [label("Port"), portField],
             [label("Användare"), ftpUserField],
             [label("Lösenord"), ftpPassField],
-            [label("Mapp"), dirField],
+            [label("Mapp"), dirRow],
         ])
         ftpGrid.column(at: 0).xPlacement = .trailing
         ftpGrid.column(at: 1).xPlacement = .fill
         ftpGrid.rowSpacing = 8
         ftpGrid.columnSpacing = 10
-        let install = NSButton(title: "Spara och installera pluginet", target: self, action: #selector(installPlugin))
+        let install = NSButton(title: "Spara sajten och installera pluginet", target: self, action: #selector(installPlugin))
         installButton = install
         let installRow = NSStackView(views: [NSView(), install])
         installRow.orientation = .horizontal
 
+        ftpBox.orientation = .vertical
+        ftpBox.alignment = .leading
+        ftpBox.spacing = 12
+        for v in [ftpHint, ftpGrid, installRow] { ftpBox.addArrangedSubview(v) }
+        for v in [ftpHint, ftpGrid, installRow] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            v.leadingAnchor.constraint(equalTo: ftpBox.leadingAnchor).isActive = true
+            v.trailingAnchor.constraint(equalTo: ftpBox.trailingAnchor).isActive = true
+        }
+        ftpBox.isHidden = true
+
         let divider = NSBox.separator()
         let divider2 = NSBox.separator()
-        let stack = NSStackView(views: [topRow, grid, saveRow, divider, ftpHeading, ftpHint, ftpGrid, installRow, divider2, browserRow])
+        let stack = NSStackView(views: [topRow, grid, saveRow, divider, toggle, ftpBox, divider2, browserRow])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
+        mainStack = stack
 
-        for v in [grid, saveRow, divider, ftpHint, ftpGrid, installRow, divider2] {
+        for v in [grid, saveRow, divider, ftpBox, divider2] {
             v.translatesAutoresizingMaskIntoConstraints = false
             v.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
             v.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
@@ -143,7 +175,28 @@ final class SettingsWindowController: NSObject {
         if let i = browserPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == saved }) {
             browserPopup.selectItem(at: i)
         }
+        fitWindow(animate: false)
     }
+
+    /// Fönstrets höjd följer innehållet, så det blir kort när FTP-delen är dold.
+    private func fitWindow(animate: Bool) {
+        guard let content = window.contentView, let stack = mainStack else { return }
+        content.layoutSubtreeIfNeeded()
+        let h = stack.fittingSize.height + 40
+        let target = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 700, height: h))
+        var f = window.frame
+        f.origin.y += f.height - target.height
+        f.size.height = target.height
+        window.setFrame(f, display: true, animate: animate)
+    }
+
+    private func setFTPExpanded(_ open: Bool, animate: Bool) {
+        ftpBox.isHidden = !open
+        ftpToggle?.title = (open ? "▾" : "▸") + "  Installera pluginet från appen"
+        fitWindow(animate: animate)
+    }
+
+    @objc private func toggleFTP() { setFTPExpanded(ftpBox.isHidden, animate: true) }
 
     private func label(_ text: String) -> NSTextField {
         NSTextField(labelWithString: text)
@@ -187,8 +240,131 @@ final class SettingsWindowController: NSObject {
         ftpUserField.stringValue = up.user
         dirField.stringValue = up.dir
         ftpPassField.stringValue = ""
-        let hasFTP = current.flatMap { store.ftpPassword(for: $0) } != nil
-        ftpPassField.placeholderString = hasFTP ? "Sparat" : "Lösenord till FTP/SFTP"
+        updatePasswordPlaceholder()
+        reloadHostings()
+        refreshDirSuggestions()
+        protoChanged()
+        if !up.host.isEmpty, ftpBox.isHidden { setFTPExpanded(true, animate: false) }
+    }
+
+    /// Den uppladdningskonfiguration som just nu står i fälten, eller nil om server saknas.
+    private func formUpload() -> UploadConfig? {
+        let host = hostField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else { return nil }
+        return UploadConfig(
+            proto: (protoPopup.selectedItem?.representedObject as? String) ?? "sftp",
+            host: host,
+            port: portField.stringValue.trimmingCharacters(in: .whitespaces),
+            user: ftpUserField.stringValue.trimmingCharacters(in: .whitespaces),
+            dir: dirField.stringValue.trimmingCharacters(in: .whitespaces))
+    }
+
+    private func updatePasswordPlaceholder() {
+        let has = formUpload().flatMap { store.ftpPassword(for: $0, site: current) } != nil
+        ftpPassField.placeholderString = has ? "Sparat" : "Lösenord till FTP/SFTP"
+    }
+
+    private func reloadHostings() {
+        hostingPopup.removeAllItems()
+        hostingPopup.menu?.addItem(NSMenuItem(title: "Nytt webbhotell…", action: nil, keyEquivalent: ""))
+        let list = store.hostings
+        for (i, h) in list.enumerated() {
+            let port = h.port.isEmpty ? "" : ":" + h.port
+            let item = NSMenuItem(title: "\(h.user)@\(h.host)\(port)", action: nil, keyEquivalent: "")
+            item.tag = i + 1
+            hostingPopup.menu?.addItem(item)
+        }
+        let cur = formUpload()
+        let idx = cur.flatMap { c in list.firstIndex { SiteStore.hostingKey($0) == SiteStore.hostingKey(c) } }
+        hostingPopup.selectItem(at: idx.map { $0 + 1 } ?? 0)
+    }
+
+    @objc private func hostingChanged() {
+        let tag = hostingPopup.selectedItem?.tag ?? 0
+        let list = store.hostings
+        guard tag >= 1, tag <= list.count else { return }
+        let h = list[tag - 1]
+        if let i = protoPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == h.proto }) { protoPopup.selectItem(at: i) }
+        hostField.stringValue = h.host
+        portField.stringValue = h.port
+        ftpUserField.stringValue = h.user
+        ftpPassField.stringValue = ""
+        protoChanged()
+        refreshDirSuggestions()
+        updatePasswordPlaceholder()
+    }
+
+    /// Förslag på mapp i listan. Templ-konton (user_1234) har sajten i app_1234.
+    private func refreshDirSuggestions(extra: [String] = []) {
+        var items = extra
+        let user = ftpUserField.stringValue.trimmingCharacters(in: .whitespaces)
+        if user.hasPrefix("user_"), user.dropFirst(5).allSatisfy(\.isNumber), user.count > 5 {
+            items.append("app_\(user.dropFirst(5))/wp-content/mu-plugins")
+        }
+        items.append("wp-content/mu-plugins")
+        var seen = Set<String>()
+        items = items.filter { seen.insert($0).inserted }
+        dirField.removeAllItems()
+        dirField.addItems(withObjectValues: items)
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        refreshDirSuggestions()
+        updatePasswordPlaceholder()
+    }
+
+    @objc private func findFolders() {
+        guard let cfg = formUpload(), !cfg.user.isEmpty else {
+            Opener.alert("Fyll i server och användare", "Lösenordet fyller du i bredvid.")
+            return
+        }
+        guard cfg.proto == "sftp" else {
+            Opener.alert("Bara för SFTP", "Att hitta mappen automatiskt fungerar med SFTP. Välj SFTP, eller skriv mappen själv.")
+            return
+        }
+        let typed = ftpPassField.stringValue
+        guard let password = typed.isEmpty ? store.ftpPassword(for: cfg, site: current) : typed, !password.isEmpty else {
+            Opener.alert("Fyll i lösenordet", "Det är lösenordet till SFTP-kontot hos webbhotellet.")
+            return
+        }
+        findButton?.isEnabled = false
+        findButton?.title = "Letar…"
+        PluginInstaller.findFolders(cfg, password: password) { [weak self] result in
+            guard let self else { return }
+            self.findButton?.isEnabled = true
+            self.findButton?.title = "Hitta mappen"
+            switch result {
+            case .success(let dirs):
+                if let first = dirs.first {
+                    self.refreshDirSuggestions(extra: dirs)
+                    self.dirField.stringValue = first
+                    Opener.alert("Hittade mappen", dirs.count == 1 ? first : "Valde \(first). Fler förslag finns i listan vid Mapp.")
+                } else {
+                    Opener.alert("Hittade ingen wp-content-mapp", "Skriv mappen själv, som i ditt FTP-program.")
+                }
+            case .failure(let error):
+                let msg = error.localizedDescription
+                if msg.contains("inte verifierad") {
+                    self.askTrust(cfg) { self.findFolders() }
+                } else {
+                    Opener.alert("Kunde inte leta", msg)
+                }
+            }
+        }
+    }
+
+    /// Frågar om användaren litar på en okänd server och sparar i så fall dess nyckel.
+    private func askTrust(_ cfg: UploadConfig, then retry: @escaping () -> Void) {
+        let a = NSAlert()
+        a.messageText = "Du har inte anslutit till den här servern förut"
+        a.informativeText = "Vill du lita på \(cfg.host) och spara serverns nyckel? Gör det bara om du skrev in rätt serveradress."
+        a.addButton(withTitle: "Lita på servern och försök igen")
+        a.addButton(withTitle: "Avbryt")
+        NSApp.activate(ignoringOtherApps: true)
+        if a.runModal() == .alertFirstButtonReturn {
+            if PluginInstaller.trustHost(cfg) { retry() }
+            else { Opener.alert("Kunde inte hämta serverns nyckel", "Kontrollera adress och port.") }
+        }
     }
 
     // MARK: Åtgärder
@@ -212,7 +388,7 @@ final class SettingsWindowController: NSObject {
     }
 
     /// Sparar sajten och, om en server är ifylld, uppladdningsuppgifterna. Returnerar false om något saknas.
-    private func doSave() -> Bool {
+    private func doSave(secretOverride: String? = nil) -> Bool {
         let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
         let url = urlField.stringValue.trimmingCharacters(in: .whitespaces)
         let user = userField.stringValue.trimmingCharacters(in: .whitespaces)
@@ -222,17 +398,11 @@ final class SettingsWindowController: NSObject {
         }
         // Ny sajt med en adress som redan finns uppdaterar den i stället för att skapa en dubblett.
         let existing = current ?? store.site(withURL: url)
-        let host = hostField.stringValue.trimmingCharacters(in: .whitespaces)
-        let upload: UploadConfig? = host.isEmpty ? nil : UploadConfig(
-            proto: (protoPopup.selectedItem?.representedObject as? String) ?? "sftp",
-            host: host,
-            port: portField.stringValue.trimmingCharacters(in: .whitespaces),
-            user: ftpUserField.stringValue.trimmingCharacters(in: .whitespaces),
-            dir: dirField.stringValue.trimmingCharacters(in: .whitespaces))
+        let upload = formUpload()
         let site = Site(id: existing?.id ?? UUID(), name: name, url: url, user: user, upload: upload)
-        let secret = secretField.stringValue
+        let secret = secretOverride ?? secretField.stringValue
         store.upsert(site, secret: secret.isEmpty ? nil : secret)
-        if !ftpPassField.stringValue.isEmpty { store.setFTPPassword(ftpPassField.stringValue, for: site) }
+        if let upload, !ftpPassField.stringValue.isEmpty { store.setFTPPassword(ftpPassField.stringValue, for: upload) }
         current = site
         reload()
         return true
@@ -242,55 +412,55 @@ final class SettingsWindowController: NSObject {
 
     @objc private func installPlugin() {
         let typed = ftpPassField.stringValue
-        let host = hostField.stringValue.trimmingCharacters(in: .whitespaces)
-        let ftpUser = ftpUserField.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !host.isEmpty, !ftpUser.isEmpty else {
+        guard let cfg = formUpload(), !cfg.user.isEmpty else {
             Opener.alert("Fyll i server och användare", "Lösenordet fyller du i bredvid.")
             return
         }
-        let cfg = UploadConfig(
-            proto: (protoPopup.selectedItem?.representedObject as? String) ?? "sftp",
-            host: host,
-            port: portField.stringValue.trimmingCharacters(in: .whitespaces),
-            user: ftpUser,
-            dir: dirField.stringValue.trimmingCharacters(in: .whitespaces))
+        let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
+        let url = urlField.stringValue.trimmingCharacters(in: .whitespaces)
+        let user = userField.stringValue.trimmingCharacters(in: .whitespaces)
         // Sajten sparas bara om namn, adress och användare är ifyllda. Uppladdningen går bra utan.
-        let hasSite = ![nameField, urlField, userField].contains { $0.stringValue.trimmingCharacters(in: .whitespaces).isEmpty }
-        var saved: Site? = nil
-        if hasSite, doSave() { saved = current }
-        let stored = saved.flatMap { store.ftpPassword(for: $0) }
-        guard let password = typed.isEmpty ? stored : typed, !password.isEmpty else {
+        let hasSite = !name.isEmpty && !url.isEmpty && url != "https://" && !user.isEmpty
+        let existing = hasSite ? (current ?? store.site(withURL: url)) : nil
+        let pasted = secretField.stringValue.trimmingCharacters(in: .whitespaces)
+        let hasKey = !pasted.isEmpty || (existing.map { store.hasSecret(for: $0) } ?? false)
+        // Ny sajt utan nyckel: appen skapar en och lägger den på sajten som en konstant.
+        let newKey: String? = (hasSite && !hasKey) ? PluginUpload.generateSecret() : nil
+        guard let password = typed.isEmpty ? store.ftpPassword(for: cfg, site: existing) : typed, !password.isEmpty else {
             Opener.alert("Fyll i lösenordet", "Det är lösenordet till FTP- eller SFTP-kontot hos webbhotellet.")
             return
         }
-        runInstall(saved?.name ?? host, cfg, password, mayTrustHost: true)
+        let label = hasSite ? name : cfg.host
+        runInstall(label, cfg, password, keySecret: newKey, mayTrustHost: true) { [weak self] in
+            guard let self else { return }
+            guard hasSite, self.doSave(secretOverride: newKey) else {
+                Opener.alert("Pluginet är uppladdat till \(label)",
+                             "Gå till sajtens WordPress-admin, öppna Verktyg → Kallet WP Login, kopiera konfigurationen och klistra in den här med knappen Klistra in från urklipp.")
+                return
+            }
+            let how = newKey != nil ? "Pluginet och en ny nyckel är uppladdade." : "Pluginet är uppladdat."
+            Opener.alert("\(label) är tillagd", "\(how) Pricken i menyn blir grön inom en halv minut. Är den orange finns en äldre kopia av pluginet kvar på sajten.")
+        }
     }
 
-    private func runInstall(_ siteName: String, _ cfg: UploadConfig, _ password: String, mayTrustHost: Bool) {
+    private func runInstall(_ siteName: String, _ cfg: UploadConfig, _ password: String, keySecret: String?,
+                            mayTrustHost: Bool, onSuccess: @escaping () -> Void) {
         installButton?.isEnabled = false
         installButton?.title = "Laddar upp…"
-        PluginInstaller.install(cfg, password: password) { [weak self] outcome in
+        PluginInstaller.install(cfg, password: password, keySecret: keySecret) { [weak self] outcome in
             guard let self else { return }
             self.installButton?.isEnabled = true
-            self.installButton?.title = "Spara och installera pluginet"
+            self.installButton?.title = "Spara sajten och installera pluginet"
             switch outcome {
             case .success:
-                Opener.alert("Pluginet är uppladdat till \(siteName)",
-                             "Gå till sajtens WordPress-admin, öppna Verktyg → Kallet WP Login, kopiera konfigurationen och klistra in den här med knappen Klistra in från urklipp. Vänta en halv minut och titta på pricken i menyn. Den ska bli grön. Är den orange finns en äldre kopia av pluginet kvar på sajten.")
+                onSuccess()
             case .unknownHostKey:
                 guard mayTrustHost else {
                     Opener.alert("Servern kunde inte verifieras", "Serverns nyckel stämmer inte med den som sparats tidigare. Kontrollera adressen.")
                     return
                 }
-                let a = NSAlert()
-                a.messageText = "Du har inte anslutit till den här servern förut"
-                a.informativeText = "Vill du lita på \(cfg.host) och spara serverns nyckel? Gör det bara om du skrev in rätt serveradress."
-                a.addButton(withTitle: "Lita på servern och försök igen")
-                a.addButton(withTitle: "Avbryt")
-                NSApp.activate(ignoringOtherApps: true)
-                if a.runModal() == .alertFirstButtonReturn {
-                    if PluginInstaller.trustHost(cfg) { self.runInstall(siteName, cfg, password, mayTrustHost: false) }
-                    else { Opener.alert("Kunde inte hämta serverns nyckel", "Kontrollera adress och port.") }
+                self.askTrust(cfg) {
+                    self.runInstall(siteName, cfg, password, keySecret: keySecret, mayTrustHost: false, onSuccess: onSuccess)
                 }
             case .failure(let why):
                 Opener.alert("Uppladdningen misslyckades", why)
