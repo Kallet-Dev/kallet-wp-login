@@ -26,7 +26,7 @@ public enum PluginUpload {
     /// Adressen filen laddas upp till, eller nil om uppgifterna inte räcker.
     /// SFTP: en sökväg som börjar med / är absolut, annars relativ till hemmappen.
     /// FTP/FTPS: sökvägen räknas från mappen servern loggar in i (de flesta webbhotell låser in kontot där).
-    public static func remoteURL(_ c: UploadConfig) -> String? {
+    public static func remoteURL(_ c: UploadConfig, fileName: String = PluginUpload.fileName) -> String? {
         var host = c.host.trimmingCharacters(in: .whitespacesAndNewlines)
         for prefix in ["sftp://", "ftps://", "ftp://"] where host.lowercased().hasPrefix(prefix) {
             host.removeFirst(prefix.count)
@@ -51,8 +51,8 @@ public enum PluginUpload {
         }
     }
 
-    /// Värd, port och mapp för SFTP via ssh. Mappen är absolut om den börjar med "/", annars relativ hemmappen.
-    public static func sshTarget(_ c: UploadConfig) -> (host: String, port: String, dir: String)? {
+    /// Värd och port för SFTP via ssh.
+    public static func sshConnection(_ c: UploadConfig) -> (host: String, port: String)? {
         var host = c.host.trimmingCharacters(in: .whitespacesAndNewlines)
         if host.lowercased().hasPrefix("sftp://") { host.removeFirst(7) }
         while host.hasSuffix("/") { host.removeLast() }
@@ -61,10 +61,48 @@ public enum PluginUpload {
               !user.isEmpty, !user.contains(" "), !user.hasPrefix("-"), !user.contains("@") else { return nil }
         let port = c.port.trimmingCharacters(in: .whitespaces)
         guard port.isEmpty || (port.allSatisfy(\.isNumber) && (1...65535).contains(Int(port) ?? 0)) else { return nil }
+        return (host, port)
+    }
+
+    /// Värd, port och mapp för SFTP via ssh. Mappen är absolut om den börjar med "/", annars relativ hemmappen.
+    public static func sshTarget(_ c: UploadConfig) -> (host: String, port: String, dir: String)? {
+        guard let conn = sshConnection(c) else { return nil }
         let dir = c.dir.trimmingCharacters(in: .whitespacesAndNewlines)
         let segs = dir.split(separator: "/").map(String.init).filter { $0 != "." && $0 != ".." && !$0.isEmpty }
         guard !segs.isEmpty, !segs.contains(where: { $0.contains("'") || $0.contains("\n") }) else { return nil }
-        return (host, port, (dir.hasPrefix("/") ? "/" : "") + segs.joined(separator: "/"))
+        return (conn.host, conn.port, (dir.hasPrefix("/") ? "/" : "") + segs.joined(separator: "/"))
+    }
+
+    // MARK: Nyckelfil
+
+    public static let keyFileName = "kallet-wp-login-key.php"
+
+    /// En slumpad nyckel på 64 hexadecimala tecken.
+    public static func generateSecret() -> String {
+        var g = SystemRandomNumberGenerator()
+        return (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &g)) }.joined()
+    }
+
+    /// PHP-filen som lägger nyckeln i en konstant. Laddas före pluginet eftersom "-" sorteras före ".".
+    public static func keyFileContents(secret: String) -> String? {
+        guard secret.count >= 32, secret.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return "<?php\nif ( ! defined( 'ABSPATH' ) ) { exit; }\nif ( ! defined( 'KALLET_LOGIN_SECRET' ) ) { define( 'KALLET_LOGIN_SECRET', '\(secret)' ); }\n"
+    }
+
+    // MARK: Hitta mappen
+
+    /// Gör om utdata från `find . -type d -name wp-content` till förslag på mu-plugins-mappar.
+    public static func muPluginDirs(fromFind output: String) -> [String] {
+        var out: [String] = []
+        for raw in output.split(separator: "\n") {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("./") { line.removeFirst(2) }
+            guard line.hasSuffix("wp-content"), !line.hasPrefix("/"), !line.contains("'"), !line.contains(".."),
+                  !line.contains(" "), !line.contains("/wp-content/") else { continue }
+            let dir = line + "/mu-plugins"
+            if !out.contains(dir) { out.append(dir) }
+        }
+        return Array(out.sorted { $0.count < $1.count }.prefix(10))
     }
 
     /// Värde inom citattecken för curls konfigurationsformat.
@@ -84,8 +122,9 @@ public enum PluginUpload {
     }
 
     /// Text att skicka till `curl --config -`. Uppgifterna går via stdin, så lösenordet syns aldrig i processlistan.
-    public static func curlConfig(_ c: UploadConfig, password: String, localFile: String) -> String? {
-        guard let url = remoteURL(c), !c.user.isEmpty else { return nil }
+    public static func curlConfig(_ c: UploadConfig, password: String, localFile: String,
+                                  remoteName: String = PluginUpload.fileName) -> String? {
+        guard let url = remoteURL(c, fileName: remoteName), !c.user.isEmpty else { return nil }
         var lines = [
             "url = \(quote(url))",
             "user = \(quote(c.user + ":" + password))",

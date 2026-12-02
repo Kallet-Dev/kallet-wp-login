@@ -56,3 +56,21 @@ final class SSHTargetTests: XCTestCase {
         XCTAssertNil(PluginUpload.sshTarget(UploadConfig(proto: "sftp", host: "h", port: "", user: "u", dir: "a'b")))
     }
 }
+
+final class KeyFileTests: XCTestCase {
+    func testGeneratedSecretIsAcceptedAndUnique() throws {
+        let a = PluginUpload.generateSecret(), b = PluginUpload.generateSecret()
+        XCTAssertEqual(a.count, 64)
+        XCTAssertNotEqual(a, b)
+        let php = try XCTUnwrap(PluginUpload.keyFileContents(secret: a))
+        XCTAssertTrue(php.contains("define( 'KALLET_LOGIN_SECRET', '\(a)' )"))
+    }
+    func testRejectsBadSecret() {
+        XCTAssertNil(PluginUpload.keyFileContents(secret: "short"))
+        XCTAssertNil(PluginUpload.keyFileContents(secret: String(repeating: "x'", count: 20)))
+    }
+    func testFolderSuggestions() {
+        let out = "./app_5277/wp-content\n./wp-content\n./app_5277/wp-content/themes\n/etc/wp-content\n./a b/wp-content\n"
+        XCTAssertEqual(PluginUpload.muPluginDirs(fromFind: out), ["wp-content/mu-plugins", "app_5277/wp-content/mu-plugins"])
+    }
+}

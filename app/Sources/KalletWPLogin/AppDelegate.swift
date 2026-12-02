@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = SiteStore()
     private var statusItem: NSStatusItem?
     private var settings: SettingsWindowController?
+    private var search: SearchWindowController?
     private let checker = SiteChecker()
     private let updater = AppUpdater()
     private var updateTimer: Timer?
@@ -51,6 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        if store.sites.count > 8 {
+            let find = NSMenuItem(title: "Sök sajt…", action: #selector(showSearch), keyEquivalent: "f")
+            find.target = self
+            menu.addItem(find)
+        }
         let manage = NSMenuItem(title: "Hantera sajter…", action: #selector(showSettings), keyEquivalent: ",")
         manage.target = self
         menu.addItem(manage)
@@ -82,6 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         img.isTemplate = false
         return img
+    }
+
+    @objc private func showSearch() {
+        if search == nil { search = SearchWindowController(store: store) }
+        search?.show()
     }
 
     @objc private func openSite(_ sender: NSMenuItem) {
