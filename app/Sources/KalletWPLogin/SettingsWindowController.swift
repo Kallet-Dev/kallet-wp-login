@@ -227,19 +227,31 @@ final class SettingsWindowController: NSObject {
 
     @objc private func installPlugin() {
         let typed = ftpPassField.stringValue
-        guard doSave(), let site = current else { return }
-        guard let cfg = site.upload, !cfg.user.isEmpty else {
+        let host = hostField.stringValue.trimmingCharacters(in: .whitespaces)
+        let ftpUser = ftpUserField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty, !ftpUser.isEmpty else {
             Opener.alert("Fyll i server och användare", "Lösenordet fyller du i bredvid.")
             return
         }
-        guard let password = typed.isEmpty ? store.ftpPassword(for: site) : typed, !password.isEmpty else {
+        let cfg = UploadConfig(
+            proto: (protoPopup.selectedItem?.representedObject as? String) ?? "sftp",
+            host: host,
+            port: portField.stringValue.trimmingCharacters(in: .whitespaces),
+            user: ftpUser,
+            dir: dirField.stringValue.trimmingCharacters(in: .whitespaces))
+        // Sajten sparas bara om namn, adress och användare är ifyllda. Uppladdningen går bra utan.
+        let hasSite = ![nameField, urlField, userField].contains { $0.stringValue.trimmingCharacters(in: .whitespaces).isEmpty }
+        var saved: Site? = nil
+        if hasSite, doSave() { saved = current }
+        let stored = saved.flatMap { store.ftpPassword(for: $0) }
+        guard let password = typed.isEmpty ? stored : typed, !password.isEmpty else {
             Opener.alert("Fyll i lösenordet", "Det är lösenordet till FTP- eller SFTP-kontot hos webbhotellet.")
             return
         }
-        runInstall(site, cfg, password, mayTrustHost: true)
+        runInstall(saved?.name ?? host, cfg, password, mayTrustHost: true)
     }
 
-    private func runInstall(_ site: Site, _ cfg: UploadConfig, _ password: String, mayTrustHost: Bool) {
+    private func runInstall(_ siteName: String, _ cfg: UploadConfig, _ password: String, mayTrustHost: Bool) {
         installButton?.isEnabled = false
         installButton?.title = "Laddar upp…"
         PluginInstaller.install(cfg, password: password) { [weak self] outcome in
@@ -248,8 +260,8 @@ final class SettingsWindowController: NSObject {
             self.installButton?.title = "Spara och installera pluginet"
             switch outcome {
             case .success:
-                Opener.alert("Pluginet är uppladdat till \(site.name)",
-                             "Vänta en halv minut och titta på pricken i menyn. Den ska bli grön. Är den orange finns en äldre kopia av pluginet kvar på sajten.")
+                Opener.alert("Pluginet är uppladdat till \(siteName)",
+                             "Gå till sajtens WordPress-admin, öppna Verktyg → Kallet WP Login, kopiera konfigurationen och klistra in den här med knappen Klistra in från urklipp. Vänta en halv minut och titta på pricken i menyn. Den ska bli grön. Är den orange finns en äldre kopia av pluginet kvar på sajten.")
             case .unknownHostKey:
                 guard mayTrustHost else {
                     Opener.alert("Servern kunde inte verifieras", "Serverns nyckel stämmer inte med den som sparats tidigare. Kontrollera adressen.")
@@ -262,7 +274,7 @@ final class SettingsWindowController: NSObject {
                 a.addButton(withTitle: "Avbryt")
                 NSApp.activate(ignoringOtherApps: true)
                 if a.runModal() == .alertFirstButtonReturn {
-                    if PluginInstaller.trustHost(cfg) { self.runInstall(site, cfg, password, mayTrustHost: false) }
+                    if PluginInstaller.trustHost(cfg) { self.runInstall(siteName, cfg, password, mayTrustHost: false) }
                     else { Opener.alert("Kunde inte hämta serverns nyckel", "Kontrollera adress och port.") }
                 }
             case .failure(let why):
