@@ -70,6 +70,17 @@ final class SiteStore {
         save()
     }
 
+    /// Sparar Google-id som pluginet rapporterar (Site Kit). Skriver bara om något har ändrats.
+    func updateGoogleInfo(id: UUID, analytics: String?, searchConsole: String?) {
+        guard let i = sites.firstIndex(where: { $0.id == id }) else { return }
+        var site = sites[i]
+        if let a = analytics, !a.isEmpty { site.analyticsPropertyID = a }
+        if let c = searchConsole, !c.isEmpty { site.searchConsoleProperty = c }
+        guard site != sites[i] else { return }
+        sites[i] = site
+        save()
+    }
+
     func remove(_ site: Site) {
         sites.removeAll { $0.id == site.id }
         SecretStore.remove(site.id.uuidString)

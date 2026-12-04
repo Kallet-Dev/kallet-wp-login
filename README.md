@@ -21,6 +21,8 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 
 **Ny sajt i ett steg:** i *Hantera sajter…* fyller du i Namn, Adress och Användare (WordPress-användaren) och öppnar *Installera pluginet från appen*. Där anger du webbhotellets SFTP-, FTPS- eller FTP-uppgifter. *Hitta mappen* letar upp rätt `wp-content` via SFTP, och *Webbhotell* återanvänder uppgifter och lösenord för sajter på samma hotell. Klicka *Spara sajten och installera pluginet*. Appen laddar upp pluginet och skapar en slumpad nyckel som läggs på sajten i filen `mu-plugins/kallet-wp-login-key.php` (konstanten `KALLET_LOGIN_SECRET`), och sparar sajten. Du behöver inte kopiera något från WordPress. Finns konstanten redan i `wp-config.php` har den företräde och nyckeln stämmer inte, så använd då den vanliga vägen ovan. SFTP körs med macOS `ssh` och FTP/FTPS med `curl`. Uppgifterna sparas bara på din Mac, i samma skyddade fil som nycklarna. Vid första SFTP-anslutningen frågar appen om du litar på servern.
 
+**Search Console och Analytics:** varje sajt i menyn har en undermeny med *Logga in i WordPress*, *Search Console* och *Analytics*, som öppnar rätt sajt i din webbläsare. Har sajten Site Kit läser pluginet Google-id:n därifrån och appen sparar dem av sig själv. Annars kan du skriva Analytics-id (siffrorna från GA4) och Search Console-egenskap under *Hantera sajter…*. Utan Search Console-egenskap gissas `sc-domain:` + sajtens domän. Undermenyn kan stängas av i *Hantera sajter…*, då blir ett klick på sajten direkt inloggning.
+
 **Många sajter:** med fler än åtta sajter visas *Sök sajt…* (⌘F) i menyn. Skriv, tryck Retur och sajten öppnas.
 
 **iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.

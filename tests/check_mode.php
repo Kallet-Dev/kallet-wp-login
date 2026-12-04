@@ -11,6 +11,7 @@ function apply_filters( $t, $v ) { return $v; }
 function get_transient( $k ) { global $store; return $store[ $k ] ?? false; }
 function set_transient( $k, $v ) { global $store; $store[ $k ] = $v; }
 function nocache_headers() {}
+function get_option( $k, $d = false ) { return 'googlesitekit_analytics-4_settings' === $k ? array( 'propertyID' => '123456789' ) : ( 'googlesitekit_search-console_settings' === $k ? array( 'propertyID' => 'sc-domain:example.com' ) : $d ); }
 function status_header() {}
 function wp_unslash( $v ) { return $v; }
 function is_email( $v ) { return false; }

@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = NSImage(systemSymbolName: "key.fill", accessibilityDescription: "Kallet WP Login")
             button.toolTip = "Kallet WP Login"
         }
+        checker.onGoogleInfo = { [weak self] id, ga, sc in
+            self?.store.updateGoogleInfo(id: id, analytics: ga, searchConsole: sc)
+        }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -37,9 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(empty)
         } else {
             for site in store.sites {
-                let item = NSMenuItem(title: site.name, action: #selector(openSite(_:)), keyEquivalent: "")
+                let submenus = Opener.useSubmenus
+                let item = NSMenuItem(title: site.name, action: submenus ? nil : #selector(openSite(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = site.id
+                if submenus { item.submenu = siteSubmenu(for: site) }
                 // Visa senast kända status direkt och förnya den om den är äldre än en halv minut.
                 if let known = checker.cached(site) { apply(known.status, to: item) } else { apply(.unknown, to: item) }
                 if (checker.cached(site)?.age ?? .infinity) > 30 {
@@ -88,6 +93,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         img.isTemplate = false
         return img
+    }
+
+    /// Inloggning, Search Console och Analytics för en sajt. Länkarna byggs när de behövs, så de följer sajtens senaste uppgifter.
+    private func siteSubmenu(for site: Site) -> NSMenu {
+        let sub = NSMenu()
+        let login = NSMenuItem(title: "Logga in i WordPress", action: #selector(openSite(_:)), keyEquivalent: "")
+        login.target = self
+        login.representedObject = site.id
+        sub.addItem(login)
+        sub.addItem(.separator())
+        let sc = NSMenuItem(title: "Search Console", action: #selector(openGoogle(_:)), keyEquivalent: "")
+        sc.target = self
+        sc.representedObject = GoogleLinks.searchConsole(property: site.searchConsoleProperty, siteURL: site.url)
+        sub.addItem(sc)
+        let ga = NSMenuItem(title: "Analytics", action: #selector(openGoogle(_:)), keyEquivalent: "")
+        ga.target = self
+        ga.representedObject = GoogleLinks.analytics(propertyID: site.analyticsPropertyID)
+        if (site.analyticsPropertyID ?? "").isEmpty {
+            ga.toolTip = "Id saknas. Öppnar Analytics i stället för just den här sajten. Skriv in id:t under Hantera sajter."
+        }
+        sub.addItem(ga)
+        return sub
+    }
+
+    @objc private func openGoogle(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { Opener.openURL(url) }
     }
 
     @objc private func showSearch() {

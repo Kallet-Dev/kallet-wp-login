@@ -10,6 +10,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
     private let urlField = NSTextField()
     private let userField = NSTextField()
     private let secretField = NSSecureTextField()
+    private let gaField = NSTextField()
+    private let scField = NSTextField()
+    private let submenuCheck = NSButton(checkboxWithTitle: "Visa Search Console och Analytics under varje sajt (då blir inloggning två klick)", target: nil, action: nil)
     private let browserPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let protoPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let hostField = NSTextField()
@@ -61,11 +64,15 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         topRow.spacing = 8
 
         secretField.placeholderString = "Klistra in nyckeln"
+        gaField.placeholderString = "Hämtas automatiskt om Site Kit finns. Annars siffrorna från GA4."
+        scField.placeholderString = "Valfritt. Standard: sc-domain:sajtens domän"
         let grid = NSGridView(views: [
             [label("Namn"), nameField],
             [label("Adress"), urlField],
             [label("Användare"), userField],
             [label("Nyckel"), secretField],
+            [label("Analytics-id"), gaField],
+            [label("Search Console"), scField],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).xPlacement = .fill
@@ -143,7 +150,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
 
         let divider = NSBox.separator()
         let divider2 = NSBox.separator()
-        let stack = NSStackView(views: [topRow, grid, saveRow, divider, toggle, ftpBox, divider2, browserRow])
+        submenuCheck.target = self
+        submenuCheck.action = #selector(submenuChanged)
+        submenuCheck.state = Opener.useSubmenus ? .on : .off
+        let stack = NSStackView(views: [topRow, grid, saveRow, divider, toggle, ftpBox, divider2, browserRow, submenuCheck])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 16
@@ -229,6 +239,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         nameField.stringValue = current?.name ?? ""
         urlField.stringValue = current?.url ?? "https://"
         userField.stringValue = current?.user ?? ""
+        gaField.stringValue = current?.analyticsPropertyID ?? ""
+        scField.stringValue = current?.searchConsoleProperty ?? ""
         secretField.stringValue = ""
         let hasSecret = current.map { store.hasSecret(for: $0) } ?? false
         secretField.placeholderString = hasSecret ? "Sparad" : "Klistra in nyckeln"
@@ -399,7 +411,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         // Ny sajt med en adress som redan finns uppdaterar den i stället för att skapa en dubblett.
         let existing = current ?? store.site(withURL: url)
         let upload = formUpload()
-        let site = Site(id: existing?.id ?? UUID(), name: name, url: url, user: user, upload: upload)
+        let ga = gaField.stringValue.trimmingCharacters(in: .whitespaces)
+        let sc = scField.stringValue.trimmingCharacters(in: .whitespaces)
+        let site = Site(id: existing?.id ?? UUID(), name: name, url: url, user: user, upload: upload,
+                        analyticsPropertyID: ga.isEmpty ? nil : ga, searchConsoleProperty: sc.isEmpty ? nil : sc)
         let secret = secretOverride ?? secretField.stringValue
         store.upsert(site, secret: secret.isEmpty ? nil : secret)
         if let upload, !ftpPassField.stringValue.isEmpty { store.setFTPPassword(ftpPassField.stringValue, for: upload) }
@@ -521,6 +536,10 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         let note = missing.isEmpty ? "" : "\n\nUtan nyckel och därför utelämnade: \(missing.joined(separator: ", "))."
         Opener.alert("\(configs.count) sajter kopierade",
                      "Klistra in dem i Kallet Login på iPhone. Urklippet innehåller nycklarna, så klistra inte in dem någon annanstans." + note)
+    }
+
+    @objc private func submenuChanged() {
+        UserDefaults.standard.set(submenuCheck.state == .on, forKey: Opener.submenuKey)
     }
 
     @objc private func browserChanged() {

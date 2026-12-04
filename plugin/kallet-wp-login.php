@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.5.0
+ * Version: 0.6.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -21,7 +21,7 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
-	const VERSION       = '0.5.0';
+	const VERSION       = '0.6.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -75,6 +75,21 @@ final class Kallet_WP_Login {
 		return 'ok';
 	}
 
+	/** Google-id från Site Kit (om det är installerat). Visas bara för en korrekt signerad kontroll. */
+	private static function sitekit_info() {
+		$info = array();
+		$ga   = get_option( 'googlesitekit_analytics-4_settings' );
+		if ( is_array( $ga ) && isset( $ga['propertyID'] ) && is_scalar( $ga['propertyID'] ) && preg_match( '/^\d{4,20}$/', (string) $ga['propertyID'] ) ) {
+			$info['analytics'] = (string) $ga['propertyID'];
+		}
+		$sc = get_option( 'googlesitekit_search-console_settings' );
+		if ( is_array( $sc ) && isset( $sc['propertyID'] ) && is_string( $sc['propertyID'] )
+			&& preg_match( '#^(sc-domain:[A-Za-z0-9.\-]+|https?://[^\s]+)$#', $sc['propertyID'] ) ) {
+			$info['searchConsole'] = $sc['propertyID'];
+		}
+		return $info;
+	}
+
 	public static function maybe_login() {
 		$is_check = isset( $_GET['kallet_check'] ); // phpcs:ignore WordPress.Security.NonceVerification
 		if ( ! $is_check && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
@@ -106,7 +121,7 @@ final class Kallet_WP_Login {
 			}
 			nocache_headers();
 			if ( 'ok' === $result ) {
-				wp_send_json( array( 'ok' => true, 'version' => self::VERSION ) );
+				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info() ) );
 			}
 			if ( 'no_user' !== $result ) {
 				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );

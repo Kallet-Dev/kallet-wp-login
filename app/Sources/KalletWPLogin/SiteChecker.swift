@@ -29,6 +29,8 @@ enum SiteStatus {
 /// Frågar pluginet på varje sajt om länken skulle fungera, utan att logga in.
 final class SiteChecker {
     private var cache: [UUID: (status: SiteStatus, at: Date)] = [:]
+    /// Anropas på huvudtråden när pluginet rapporterar Google-id från Site Kit.
+    var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 8
@@ -62,6 +64,10 @@ final class SiteChecker {
                       let ok = obj["ok"] as? Bool {
                 if ok {
                     status = .ok(obj["version"] as? String ?? "?")
+                    let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
+                    if ga != nil || sc != nil {
+                        DispatchQueue.main.async { self?.onGoogleInfo?(site.id, ga, sc) }
+                    }
                 } else {
                     switch obj["error"] as? String ?? "" {
                     case "bad_signature": status = .failed("Fel nyckel. Klistra in nyckeln från sajten igen.")
