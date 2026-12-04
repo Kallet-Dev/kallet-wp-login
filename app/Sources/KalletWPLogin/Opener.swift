@@ -13,12 +13,23 @@ enum Opener {
             alert("Ogiltiga uppgifter för \(site.name)", "Kontrollera adress och användarnamn.")
             return
         }
+        openURL(url)
+    }
+
+    /// Öppnar en länk i vald webbläsare (eller standardwebbläsaren).
+    static func openURL(_ url: URL) {
         if let id = UserDefaults.standard.string(forKey: browserKey),
            let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
         } else {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    static let submenuKey = "siteSubmenus"
+    /// Undermeny per sajt (på som standard).
+    static var useSubmenus: Bool {
+        UserDefaults.standard.object(forKey: submenuKey) == nil ? true : UserDefaults.standard.bool(forKey: submenuKey)
     }
 
     /// Webbläsare som kan öppna https-länkar: (bundle-id, namn).

@@ -8,8 +8,15 @@ public struct Site: Codable, Identifiable, Equatable {
     public var user: String
     /// Valfria FTP/SFTP-uppgifter för att ladda upp pluginet från appen. Lösenordet sparas inte här.
     public var upload: UploadConfig?
+    /// GA4-egenskapens id (siffror). Hämtas automatiskt från Site Kit eller skrivs in för hand.
+    public var analyticsPropertyID: String?
+    /// Search Console-egenskap, till exempel "sc-domain:example.com" eller "https://example.com/".
+    public var searchConsoleProperty: String?
 
-    public init(id: UUID = UUID(), name: String, url: String, user: String, upload: UploadConfig? = nil) {
+    public init(id: UUID = UUID(), name: String, url: String, user: String, upload: UploadConfig? = nil,
+                analyticsPropertyID: String? = nil, searchConsoleProperty: String? = nil) {
+        self.analyticsPropertyID = analyticsPropertyID
+        self.searchConsoleProperty = searchConsoleProperty
         self.id = id
         self.name = name
         self.url = url
