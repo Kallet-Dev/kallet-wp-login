@@ -10,18 +10,20 @@ public enum GoogleLinks {
         return URL(string: "https://analytics.google.com/analytics/web/")!
     }
 
-    /// Värdnamnet utan "www." eller null om adressen är ogiltig.
-    static func host(_ siteURL: String) -> String? {
+    /// Sajtens adress som Search Console-egenskap av typen URL-prefix, till exempel "https://example.com/".
+    /// Det är så Site Kit och de flesta sajter registreras. Null om adressen är ogiltig.
+    static func urlPrefix(_ siteURL: String) -> String? {
         var u = siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
         if !u.contains("://") { u = "https://" + u }
-        guard let h = URLComponents(string: u)?.host?.lowercased(), !h.isEmpty else { return nil }
-        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+        guard let c = URLComponents(string: u), let h = c.host?.lowercased(), !h.isEmpty else { return nil }
+        return "\(c.scheme?.lowercased() ?? "https")://\(h)/"
     }
 
-    /// Utan känd egenskap gissas domänegenskapen (sc-domain:), som Google själv rekommenderar.
+    /// Utan känd egenskap används sajtens adress som URL-prefix. Ligger sajten som domänegenskap
+    /// i Search Console skriver man in den under Hantera sajter.
     public static func searchConsole(property: String?, siteURL: String) -> URL {
         var prop = (property ?? "").trimmingCharacters(in: .whitespaces)
-        if prop.isEmpty, let h = host(siteURL) { prop = "sc-domain:" + h }
+        if prop.isEmpty, let p = urlPrefix(siteURL) { prop = p }
         guard !prop.isEmpty else { return URL(string: "https://search.google.com/search-console")! }
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: ":/&=+?#")
