@@ -10,7 +10,7 @@ final class GoogleLinksTests: XCTestCase {
     }
     func testSearchConsoleGuessAndGiven() {
         XCTAssertEqual(GoogleLinks.searchConsole(property: nil, siteURL: "https://www.Example.com/x").absoluteString,
-                       "https://search.google.com/search-console?resource_id=sc-domain%3Aexample.com")
+                       "https://search.google.com/search-console?resource_id=https%3A%2F%2Fwww.example.com%2F")
         XCTAssertEqual(GoogleLinks.searchConsole(property: "https://example.com/", siteURL: "x").absoluteString,
                        "https://search.google.com/search-console?resource_id=https%3A%2F%2Fexample.com%2F")
         XCTAssertEqual(GoogleLinks.searchConsole(property: nil, siteURL: "").absoluteString,

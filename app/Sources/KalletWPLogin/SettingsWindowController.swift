@@ -65,7 +65,7 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
 
         secretField.placeholderString = "Klistra in nyckeln"
         gaField.placeholderString = "Hämtas automatiskt om Site Kit finns. Annars siffrorna från GA4."
-        scField.placeholderString = "Valfritt. Standard: sc-domain:sajtens domän"
+        scField.placeholderString = "Valfritt. Standard: sajtens adress. Domänegenskap: sc-domain:exempel.se"
         let grid = NSGridView(views: [
             [label("Namn"), nameField],
             [label("Adress"), urlField],
