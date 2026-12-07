@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var settings: SettingsWindowController?
     private var search: SearchWindowController?
+    private var themeUpdate: ThemeUpdateWindowController?
     private let checker = SiteChecker()
     private let updater = AppUpdater()
     private var updateTimer: Timer?
@@ -65,6 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let manage = NSMenuItem(title: "Hantera sajter…", action: #selector(showSettings), keyEquivalent: ",")
         manage.target = self
         menu.addItem(manage)
+        let themes = NSMenuItem(title: "Uppdatera tema…", action: #selector(showThemeUpdate), keyEquivalent: "")
+        themes.target = self
+        menu.addItem(themes)
         menu.addItem(.separator())
         if let v = updater.installedVersion {
             let restart = NSMenuItem(title: "Starta om för version \(v)", action: #selector(restartForUpdate), keyEquivalent: "")
@@ -119,6 +123,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openGoogle(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { Opener.openURL(url) }
+    }
+
+    @objc private func showThemeUpdate() {
+        if themeUpdate == nil { themeUpdate = ThemeUpdateWindowController(store: store, checker: checker) }
+        themeUpdate?.show()
     }
 
     @objc private func showSearch() {

@@ -48,6 +48,7 @@ jobs:
           php tests/verify.php
           php tests/updater.php
           for c in ok badkey nouser nocheck; do php tests/check_mode.php "$c"; done
+          php tests/theme_upload.php
 
   build-mac:
     needs: prepare

@@ -30,6 +30,8 @@ enum SiteStatus {
 final class SiteChecker {
     private var cache: [UUID: (status: SiteStatus, at: Date)] = [:]
     /// Anropas på huvudtråden när pluginet rapporterar Google-id från Site Kit.
+    /// Installerade teman per sajt (slug → version), om pluginet är nytt nog att rapportera dem.
+    private(set) var themes: [UUID: [String: String]] = [:]
     var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -64,6 +66,8 @@ final class SiteChecker {
                       let ok = obj["ok"] as? Bool {
                 if ok {
                     status = .ok(obj["version"] as? String ?? "?")
+                    let themeMap = (obj["themes"] as? [String: Any])?.compactMapValues { $0 as? String }
+                    DispatchQueue.main.async { self?.themes[site.id] = themeMap }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {
                         DispatchQueue.main.async { self?.onGoogleInfo?(site.id, ga, sc) }

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.6.1
+ * Version: 0.7.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -21,7 +21,7 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
-	const VERSION       = '0.6.1';
+	const VERSION       = '0.7.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -75,6 +75,190 @@ final class Kallet_WP_Login {
 		return 'ok';
 	}
 
+	/** Installerade teman (slug => version) och aktivt tema. Visas bara för en korrekt signerad kontroll. */
+	private static function themes_info() {
+		if ( ! function_exists( 'wp_get_themes' ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( wp_get_themes() as $slug => $theme ) {
+			$out[ (string) $slug ] = (string) $theme->get( 'Version' );
+			if ( count( $out ) >= 60 ) {
+				break;
+			}
+		}
+		return array(
+			'themes'      => (object) $out,
+			'activeTheme' => function_exists( 'get_stylesheet' ) ? (string) get_stylesheet() : '',
+		);
+	}
+
+	/** Signatur för en temauppladdning. Binder zip-filens hash till engångsvärdet. */
+	public static function sign_theme( $secret, $hash, $nonce ) {
+		return hash_hmac( 'sha256', "theme\n" . $hash . "\n" . $nonce, $secret );
+	}
+
+	/**
+	 * Granskar en tema-zip. Returnerar array( slug, version ) eller en felkod (sträng).
+	 *
+	 * @param string $path    Sökväg till zip-filen.
+	 * @param array  $allowed Tillåtna temanamn (slug).
+	 */
+	public static function inspect_theme_zip( $path, array $allowed ) {
+		if ( ! class_exists( 'ZipArchive' ) ) {
+			return 'no_ziparchive';
+		}
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $path ) ) {
+			return 'bad_zip';
+		}
+		$slug = null;
+		for ( $i = 0; $i < $zip->numFiles; $i++ ) {
+			$name  = (string) $zip->getNameIndex( $i );
+			$parts = explode( '/', $name );
+			if ( '' === $name || '/' === $name[0] || false !== strpos( $name, '\\' ) || in_array( '..', $parts, true ) ) {
+				$zip->close();
+				return 'bad_zip';
+			}
+			if ( 0 === strpos( $name, '__MACOSX/' ) ) { // WordPress hoppar över dessa vid uppackning.
+				continue;
+			}
+			if ( null === $slug ) {
+				$slug = $parts[0];
+			} elseif ( $slug !== $parts[0] ) {
+				$zip->close();
+				return 'bad_zip';
+			}
+		}
+		if ( ! is_string( $slug ) || ! preg_match( '/^[a-z0-9_-]{1,64}$/', $slug ) ) {
+			$zip->close();
+			return 'bad_zip';
+		}
+		if ( ! in_array( $slug, $allowed, true ) ) {
+			$zip->close();
+			return 'slug_not_allowed';
+		}
+		$css = $zip->getFromName( $slug . '/style.css' );
+		$zip->close();
+		if ( ! is_string( $css ) || ! preg_match( '/^[ \t\/*#@]*Version:\s*(.+)$/mi', substr( $css, 0, 8192 ), $m ) ) {
+			return 'bad_zip';
+		}
+		return array( $slug, trim( $m[1] ) );
+	}
+
+	/** Tar emot en tema-zip (POST-kroppen), installerar den och svarar med JSON. Returnerar aldrig. */
+	private static function handle_theme_upload( array $q, $result, $key ) {
+		nocache_headers();
+		$fail = function ( $code, $count = true ) use ( $key ) {
+			if ( $count ) {
+				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );
+			}
+			wp_send_json( array( 'ok' => false, 'error' => $code ) );
+		};
+
+		if ( 'POST' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) ) {
+			$fail( 'method', false );
+		}
+		if ( 'ok' !== $result ) {
+			$fail( $result );
+		}
+		$h  = isset( $_GET['h'] ) && is_string( $_GET['h'] ) ? strtolower( wp_unslash( $_GET['h'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		$s2 = isset( $_GET['s2'] ) && is_string( $_GET['s2'] ) ? strtolower( wp_unslash( $_GET['s2'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! preg_match( '/^[a-f0-9]{64}$/', $h ) || ! hash_equals( self::sign_theme( self::secret(), $h, $q['n'] ), $s2 ) ) {
+			$fail( 'bad_signature' );
+		}
+		$user = self::find_user( $q['u'] );
+		if ( ! $user ) {
+			$fail( 'no_user', false );
+		}
+		if ( ! user_can( $user, 'install_themes' ) ) {
+			$fail( 'forbidden', false );
+		}
+		if ( defined( 'DISALLOW_FILE_MODS' ) && DISALLOW_FILE_MODS ) {
+			$fail( 'file_mods_disabled', false );
+		}
+		wp_set_current_user( $user->ID );
+		$nkey = 'kallet_login_n_' . md5( $q['n'] );
+		if ( get_transient( $nkey ) ) {
+			$fail( 'replay' );
+		}
+		set_transient( $nkey, 1, self::MAX_AGE * 2 );
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/misc.php';
+		require_once ABSPATH . 'wp-admin/includes/theme.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		@set_time_limit( 300 );
+		ignore_user_abort( true );
+		wp_raise_memory_limit( 'admin' );
+
+		$tmp = wp_tempnam( 'kallet-theme.zip' );
+		$in  = fopen( 'php://input', 'rb' );
+		$out = $tmp ? fopen( $tmp, 'wb' ) : false;
+		if ( ! $in || ! $out ) {
+			$fail( 'empty', false );
+		}
+		$size = stream_copy_to_stream( $in, $out );
+		fclose( $in );
+		fclose( $out );
+		if ( ! $size ) {
+			wp_delete_file( $tmp );
+			$fail( 'empty', false );
+		}
+		if ( ! hash_equals( $h, (string) hash_file( 'sha256', $tmp ) ) ) {
+			wp_delete_file( $tmp );
+			$fail( 'hash_mismatch', false );
+		}
+		$allowed = apply_filters( 'kallet_login_theme_slugs', array( 'enfold' ) );
+		$info    = self::inspect_theme_zip( $tmp, is_array( $allowed ) ? $allowed : array( 'enfold' ) );
+		if ( is_string( $info ) ) {
+			wp_delete_file( $tmp );
+			$fail( $info, false );
+		}
+		list( $slug, $version ) = $info;
+
+		if ( ! WP_Filesystem() ) {
+			wp_delete_file( $tmp );
+			$fail( 'no_filesystem', false );
+		}
+		global $wp_filesystem;
+		$theme_dir = trailingslashit( get_theme_root() ) . $slug;
+		$backup    = null;
+		if ( is_dir( $theme_dir ) ) {
+			$backup = trailingslashit( WP_CONTENT_DIR ) . 'upgrade/kallet-' . $slug . '-' . time();
+			wp_mkdir_p( $backup );
+			if ( is_wp_error( copy_dir( $theme_dir, $backup ) ) ) {
+				wp_delete_file( $tmp );
+				$wp_filesystem->delete( $backup, true );
+				$fail( 'backup_failed', false );
+			}
+		}
+
+		$skin     = new Automatic_Upgrader_Skin();
+		$upgrader = new Theme_Upgrader( $skin );
+		$res      = $upgrader->install( $tmp, array( 'overwrite_package' => true ) );
+		wp_delete_file( $tmp );
+		wp_clean_themes_cache( true );
+		$theme = wp_get_theme( $slug );
+		$ok    = ( true === $res ) && ! is_wp_error( $skin->result ) && $theme->exists() && (string) $theme->get( 'Version' ) === $version;
+
+		if ( ! $ok ) {
+			if ( $backup ) { // Återställ det gamla temat.
+				$wp_filesystem->delete( $theme_dir, true );
+				wp_mkdir_p( $theme_dir );
+				copy_dir( $backup, $theme_dir );
+				$wp_filesystem->delete( $backup, true );
+				wp_clean_themes_cache( true );
+			}
+			$fail( 'install_failed', false );
+		}
+		if ( $backup ) {
+			$wp_filesystem->delete( $backup, true );
+		}
+		wp_send_json( array( 'ok' => true, 'slug' => $slug, 'version' => $version ) );
+	}
+
 	/** Google-id från Site Kit (om det är installerat). Visas bara för en korrekt signerad kontroll. */
 	private static function sitekit_info() {
 		$info = array();
@@ -92,7 +276,8 @@ final class Kallet_WP_Login {
 
 	public static function maybe_login() {
 		$is_check = isset( $_GET['kallet_check'] ); // phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! $is_check && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$is_theme = isset( $_GET['kallet_theme'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $is_check && ! $is_theme && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
 		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
@@ -114,6 +299,10 @@ final class Kallet_WP_Login {
 
 		$result = self::verify( $q, self::secret(), time() );
 
+		if ( $is_theme ) {
+			self::handle_theme_upload( $q, $result, $key );
+		}
+
 		// Kontrollläge: bekräftar att pluginet, nyckeln och användaren stämmer. Loggar inte in någon.
 		if ( $is_check ) {
 			if ( 'ok' === $result && ! self::find_user( $q['u'] ) ) {
@@ -121,7 +310,7 @@ final class Kallet_WP_Login {
 			}
 			nocache_headers();
 			if ( 'ok' === $result ) {
-				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info() ) );
+				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info(), self::themes_info() ) );
 			}
 			if ( 'no_user' !== $result ) {
 				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );
