@@ -25,6 +25,8 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 
 **Uppdatera Enfold på många sajter:** välj *Uppdatera tema…* i menyn, klicka *Välj zip-fil…* och peka ut temats zip-fil ("Installable WordPress files only" från ThemeForest). Appen frågar varje sajt vilka teman den har, markerar de som har ett äldre Enfold och skickar zip-filen till de du väljer, en i taget, via pluginet och inloggningsnyckeln. På sajten installerar WordPress temat med sin egen uppdateringsfunktion. Det gamla temat sparas som backup tills det nya har kontrollerats och återställs om något går fel. Appen stannar vid första felet. Pluginet tar bara emot temat `enfold` (ändras med filtret `kallet_login_theme_slugs`), kräver en signerad förfrågan som binder just den filen, och att användaren får installera teman. Gränsen för uppladdningens storlek sätts av webbhotellet (`post_max_size`). Sajter som stoppar den visas med ett felmeddelande och får tas för hand. Kräver plugin 0.7.0 på sajten, vilket sker automatiskt.
 
+**Uppdatera pluginet direkt:** i *Uppdatera tema…* finns knappen *Uppdatera pluginet på sajterna*. Den ber varje sajt hämta senaste versionen av Kallet WP Login från GitHub direkt (signerad förfrågan, samma nyckel som inloggningen), i stället för att vänta på schemat. Kräver plugin 0.8.0 på sajten. Sajter med `KALLET_LOGIN_NO_AUTOUPDATE` svarar att de är avstängda. GitHub tillåter få anrop per timme från samma IP-adress, så på webbhotell med många sajter kan några behöva försökas igen senare.
+
 **Många sajter:** med fler än åtta sajter visas *Sök sajt…* (⌘F) i menyn. Skriv, tryck Retur och sajten öppnas.
 
 **iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.
