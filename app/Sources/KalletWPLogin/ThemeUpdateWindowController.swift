@@ -27,6 +27,7 @@ final class ThemeUpdateWindowController: NSObject, NSTableViewDataSource, NSTabl
     private let statusLabel = NSTextField(labelWithString: "")
     private let runButton = NSButton(title: "Uppdatera markerade", target: nil, action: nil)
     private let chooseButton = NSButton(title: "Välj zip-fil…", target: nil, action: nil)
+    private let pluginButton = NSButton(title: "Uppdatera pluginet på sajterna", target: nil, action: nil)
     private var rows: [Row] = []
     private var choice: Choice?
     private var running = false
@@ -58,6 +59,9 @@ final class ThemeUpdateWindowController: NSObject, NSTableViewDataSource, NSTabl
     private func buildUI() {
         chooseButton.target = self
         chooseButton.action = #selector(chooseFile)
+        pluginButton.target = self
+        pluginButton.action = #selector(updatePlugins)
+        pluginButton.toolTip = "Ber varje sajt hämta senaste versionen av Kallet WP Login nu, i stället för att vänta på schemat"
         runButton.target = self
         runButton.action = #selector(run)
         runButton.keyEquivalent = "\r"
@@ -87,7 +91,7 @@ final class ThemeUpdateWindowController: NSObject, NSTableViewDataSource, NSTabl
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
 
-        let bottom = NSStackView(views: [statusLabel, NSView(), runButton])
+        let bottom = NSStackView(views: [pluginButton, statusLabel, NSView(), runButton])
         bottom.orientation = .horizontal
         bottom.spacing = 10
 
@@ -219,6 +223,50 @@ final class ThemeUpdateWindowController: NSObject, NSTableViewDataSource, NSTabl
         }
     }
 
+    // MARK: Uppdatera pluginet
+
+    /// Ber alla sajter hämta senaste pluginet. Sajterna svarar samtidigt, och sedan kontrolleras de igen.
+    @objc private func updatePlugins() {
+        guard !running, !rows.isEmpty else { return }
+        running = true
+        updateButtons()
+        statusLabel.stringValue = "Ber sajterna uppdatera pluginet…"
+        var pending = rows.count
+        for i in rows.indices {
+            let site = rows[i].site
+            guard let secret = SecretStore.stored(site.id.uuidString) else {
+                rows[i].note = "Nyckel saknas."
+                pending -= 1
+                continue
+            }
+            rows[i].note = "Uppdaterar pluginet…"
+            PluginSelfUpdate.run(site: site, secret: secret) { [weak self] outcome in
+                guard let self, i < self.rows.count else { return }
+                switch outcome {
+                case .updated(let text): self.rows[i].note = "✓ " + text
+                case .current: self.rows[i].note = "✓ Pluginet är redan senaste versionen."
+                case .failure(let why): self.rows[i].note = "✗ " + why
+                }
+                self.table.reloadData()
+                pending -= 1
+                if pending == 0 { self.finishPluginUpdate() }
+            }
+        }
+        table.reloadData()
+        if pending == 0 { finishPluginUpdate() }
+    }
+
+    private func finishPluginUpdate() {
+        running = false
+        statusLabel.stringValue = "Klart. Kontrollerar sajterna igen…"
+        updateButtons()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, !self.running else { return }
+            self.statusLabel.stringValue = ""
+            self.refreshAll()
+        }
+    }
+
     // MARK: Uppdatera
 
     private func updateButtons() {
@@ -226,6 +274,7 @@ final class ThemeUpdateWindowController: NSObject, NSTableViewDataSource, NSTabl
         runButton.title = n == 0 ? "Uppdatera markerade" : "Uppdatera \(n) sajt\(n == 1 ? "" : "er")"
         runButton.isEnabled = !running && n > 0 && choice != nil
         chooseButton.isEnabled = !running
+        pluginButton.isEnabled = !running
     }
 
     @objc private func toggle(_ sender: NSButton) {

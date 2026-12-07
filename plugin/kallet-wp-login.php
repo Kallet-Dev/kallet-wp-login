@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.7.0
+ * Version: 0.8.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -21,7 +21,7 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
-	const VERSION       = '0.7.0';
+	const VERSION       = '0.8.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -144,6 +144,46 @@ final class Kallet_WP_Login {
 			return 'bad_zip';
 		}
 		return array( $slug, trim( $m[1] ) );
+	}
+
+	private static function reject( $code, $key, $count = true ) {
+		if ( $count ) {
+			set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );
+		}
+		wp_send_json( array( 'ok' => false, 'error' => $code ) );
+	}
+
+	/** Ber pluginet hämta senaste versionen från GitHub nu, i stället för att vänta på schemat. */
+	private static function handle_self_update( array $q, $result, $key ) {
+		nocache_headers();
+		if ( 'ok' !== $result ) {
+			self::reject( $result, $key );
+		}
+		$user = self::find_user( $q['u'] );
+		if ( ! $user ) {
+			self::reject( 'no_user', $key, false );
+		}
+		if ( ! user_can( $user, 'update_plugins' ) ) {
+			self::reject( 'forbidden', $key, false );
+		}
+		$nkey = 'kallet_login_n_' . md5( $q['n'] );
+		if ( get_transient( $nkey ) ) {
+			self::reject( 'replay', $key );
+		}
+		set_transient( $nkey, 1, self::MAX_AGE * 2 );
+		if ( defined( 'KALLET_LOGIN_NO_AUTOUPDATE' ) && KALLET_LOGIN_NO_AUTOUPDATE ) {
+			wp_send_json( array( 'ok' => true, 'version' => self::VERSION, 'result' => 'disabled', 'detail' => 'Automatiska uppdateringar är avstängda på sajten.' ) );
+		}
+		Kallet_WP_Login_Updater::run( true );
+		$s = get_option( Kallet_WP_Login_Updater::OPTION, array() );
+		wp_send_json(
+			array(
+				'ok'      => true,
+				'version' => self::VERSION,
+				'result'  => is_array( $s ) && isset( $s['result'] ) ? (string) $s['result'] : 'error',
+				'detail'  => is_array( $s ) && isset( $s['detail'] ) ? (string) $s['detail'] : '',
+			)
+		);
 	}
 
 	/** Tar emot en tema-zip (POST-kroppen), installerar den och svarar med JSON. Returnerar aldrig. */
@@ -277,7 +317,8 @@ final class Kallet_WP_Login {
 	public static function maybe_login() {
 		$is_check = isset( $_GET['kallet_check'] ); // phpcs:ignore WordPress.Security.NonceVerification
 		$is_theme = isset( $_GET['kallet_theme'] ); // phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! $is_check && ! $is_theme && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$is_upd   = isset( $_GET['kallet_update'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $is_check && ! $is_theme && ! $is_upd && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
 		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
@@ -301,6 +342,9 @@ final class Kallet_WP_Login {
 
 		if ( $is_theme ) {
 			self::handle_theme_upload( $q, $result, $key );
+		}
+		if ( $is_upd ) {
+			self::handle_self_update( $q, $result, $key );
 		}
 
 		// Kontrollläge: bekräftar att pluginet, nyckeln och användaren stämmer. Loggar inte in någon.

@@ -67,8 +67,14 @@ public enum LoginLink {
 
     /// `.login` loggar in. `.check` bara kontrollerar att pluginet, nyckeln och användaren stämmer.
     public enum Mode {
-        case login, check
-        var flag: String { self == .login ? "kallet_login" : "kallet_check" }
+        case login, check, update
+        var flag: String {
+            switch self {
+            case .login: return "kallet_login"
+            case .check: return "kallet_check"
+            case .update: return "kallet_update"
+            }
+        }
     }
 
     public static func makeURL(siteURL: String, user: String, secret: String, mode: Mode = .login,
