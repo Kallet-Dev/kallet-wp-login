@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.9.4
+ * Version: 0.9.5
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -24,7 +24,7 @@ final class Kallet_WP_Login {
 	const CLAUDE_OPTION = 'kallet_wp_login_claude';
 	const CLAUDE_LOG    = 'kallet_wp_login_claude_log';
 	const CLAUDE_LOGIN  = 'claude-assistant';
-	const VERSION       = '0.9.4';
+	const VERSION       = '0.9.5';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -167,9 +167,23 @@ final class Kallet_WP_Login {
 		);
 	}
 
+	/** När programlösenordet senast användes (0 = aldrig). Visar att någon har lagt in det och provat det. */
+	private static function claude_last_used( $uid ) {
+		$last = 0;
+		if ( $uid > 0 && class_exists( 'WP_Application_Passwords' ) ) {
+			foreach ( (array) WP_Application_Passwords::get_user_application_passwords( $uid ) as $item ) {
+				if ( is_array( $item ) && ! empty( $item['last_used'] ) ) {
+					$last = max( $last, (int) $item['last_used'] );
+				}
+			}
+		}
+		return $last;
+	}
+
 	private static function claude_summary() {
 		$s = self::claude_state();
 		return (object) array(
+			'lastUsed' => $s['ok'] ? self::claude_last_used( $s['uid'] ) : 0,
 			'exists'  => $s['ok'],
 			'enabled' => $s['ok'] && $s['until'] > time(),
 			'until'   => $s['ok'] ? $s['until'] : 0,

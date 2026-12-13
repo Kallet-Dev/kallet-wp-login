@@ -30,6 +30,9 @@ final class ClaudeAccessTests: XCTestCase {
         XCTAssertEqual(s?.exists, true)
         XCTAssertEqual(s?.role, "editor")
         XCTAssertEqual(s?.until, Date(timeIntervalSince1970: 1_900_000_000))
+        XCTAssertNil(s?.lastUsed)
+        let used = ClaudeAccess.state(from: ["exists": true, "enabled": false, "until": 0, "role": "administrator", "lastUsed": 1_800_000_000])
+        XCTAssertEqual(used?.lastUsed, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertNil(ClaudeAccess.state(from: [:]))
     }
 }

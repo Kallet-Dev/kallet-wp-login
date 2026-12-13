@@ -9,8 +9,11 @@ public enum ClaudeAccess {
         public var enabled: Bool
         public var until: Date?
         public var role: String
+        /// När programlösenordet senast användes. Nil om det aldrig har använts.
+        public var lastUsed: Date?
 
-        public init(exists: Bool, enabled: Bool, until: Date? = nil, role: String = "") {
+        public init(exists: Bool, enabled: Bool, until: Date? = nil, role: String = "", lastUsed: Date? = nil) {
+            self.lastUsed = lastUsed
             self.exists = exists
             self.enabled = enabled
             self.until = until
@@ -25,7 +28,8 @@ public enum ClaudeAccess {
         return State(exists: exists,
                      enabled: obj["enabled"] as? Bool ?? false,
                      until: (until ?? 0) > 0 ? Date(timeIntervalSince1970: until ?? 0) : nil,
-                     role: obj["role"] as? String ?? "")
+                     role: obj["role"] as? String ?? "",
+                     lastUsed: (obj["lastUsed"] as? NSNumber).flatMap { $0.doubleValue > 0 ? Date(timeIntervalSince1970: $0.doubleValue) : nil })
     }
 
     /// Kort text om tillståndet. `now` styr om "på" fortfarande gäller.
