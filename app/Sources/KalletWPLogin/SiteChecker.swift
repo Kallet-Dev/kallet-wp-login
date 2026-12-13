@@ -34,6 +34,9 @@ final class SiteChecker {
     private(set) var themes: [UUID: [String: String]] = [:]
     /// Claude-åtkomst per sajt, om pluginet är nytt nog att rapportera den.
     private(set) var claude: [UUID: ClaudeAccess.State] = [:]
+    /// Uppdaterar det kända Claude-tillståndet direkt efter att det ändrats i appen.
+    func setClaude(_ id: UUID, _ state: ClaudeAccess.State?) { claude[id] = state }
+
     var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
