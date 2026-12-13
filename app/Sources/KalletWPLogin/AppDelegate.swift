@@ -48,11 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.representedObject = site.id
                 if submenus { item.submenu = siteSubmenu(for: site) }
                 // Visa senast kända status direkt och förnya den om den är äldre än en halv minut.
-                if let known = checker.cached(site) { apply(known.status, to: item) } else { apply(.unknown, to: item) }
+                if let known = checker.cached(site) { apply(known.status, to: item, linked: site.claudeLinked ?? false) } else { apply(.unknown, to: item, linked: site.claudeLinked ?? false) }
                 if (checker.cached(site)?.age ?? .infinity) > 30 {
                     checker.check(site) { [weak self, weak item] status in
                         guard let self, let item else { return }
-                        self.apply(status, to: item)
+                        self.apply(status, to: item, linked: site.claudeLinked ?? false)
                     }
                 }
                 menu.addItem(item)
@@ -88,15 +88,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Avsluta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    private func apply(_ status: SiteStatus, to item: NSMenuItem) {
-        item.image = AppDelegate.dot(status.color)
-        item.toolTip = status.text
+    /// Statusprick för inloggning. Sajter som är inlagda hos Claude får också en blå prick till höger.
+    private func apply(_ status: SiteStatus, to item: NSMenuItem, linked: Bool) {
+        item.image = AppDelegate.dots(status.color, linked: linked)
+        item.toolTip = status.text + (linked ? "\nBlå prick: inlagd hos Claude." : "")
     }
 
-    private static func dot(_ color: NSColor) -> NSImage {
-        let img = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
+    private static func dots(_ color: NSColor, linked: Bool) -> NSImage {
+        let width: CGFloat = linked ? 22 : 10
+        let img = NSImage(size: NSSize(width: width, height: 10), flipped: false) { _ in
             color.setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: 8, height: 8)).fill()
+            if linked {
+                NSColor.systemBlue.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 13, y: 1, width: 8, height: 8)).fill()
+            }
             return true
         }
         img.isTemplate = false
