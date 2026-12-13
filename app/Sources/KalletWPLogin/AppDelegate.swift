@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         checker.onGoogleInfo = { [weak self] id, ga, sc in
             self?.store.updateGoogleInfo(id: id, analytics: ga, searchConsole: sc)
         }
+        // Har lösenordet använts är det inlagt hos Claude. Då markeras sajten av sig själv.
+        checker.onClaudeUsed = { [weak self] id in self?.store.setClaudeLinked([id], true) }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu

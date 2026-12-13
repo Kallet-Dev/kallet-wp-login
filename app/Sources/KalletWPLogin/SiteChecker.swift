@@ -37,6 +37,8 @@ final class SiteChecker {
     /// Uppdaterar det kända Claude-tillståndet direkt efter att det ändrats i appen.
     func setClaude(_ id: UUID, _ state: ClaudeAccess.State?) { claude[id] = state }
 
+    /// Anropas på huvudtråden när sajtens Claude-lösenord har använts, vilket betyder att det är inlagt hos Claude.
+    var onClaudeUsed: ((UUID) -> Void)?
     var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -74,7 +76,10 @@ final class SiteChecker {
                     let themeMap = (obj["themes"] as? [String: Any])?.compactMapValues { $0 as? String }
                     DispatchQueue.main.async { self?.themes[site.id] = themeMap }
                     let claudeState = (obj["claude"] as? [String: Any]).flatMap { ClaudeAccess.state(from: $0) }
-                    DispatchQueue.main.async { self?.claude[site.id] = claudeState }
+                    DispatchQueue.main.async {
+                        self?.claude[site.id] = claudeState
+                        if claudeState?.lastUsed != nil { self?.onClaudeUsed?(site.id) }
+                    }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {
                         DispatchQueue.main.async { self?.onGoogleInfo?(site.id, ga, sc) }

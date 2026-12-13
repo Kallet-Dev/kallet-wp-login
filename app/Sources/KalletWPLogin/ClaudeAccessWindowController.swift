@@ -95,7 +95,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         removeButton.action = #selector(removeAccess)
         linkButton.target = self
         linkButton.action = #selector(markLinked)
-        linkButton.toolTip = "Använd när du har lagt in sajtens lösenord hos Claude. Appen kan inte se det själv, så det är en markering du sätter."
+        linkButton.toolTip = "Markeras annars av sig själv när lösenordet har använts. Använd bara om du vill sätta den för hand."
         unlinkButton.target = self
         unlinkButton.action = #selector(markUnlinked)
         statusLabel.textColor = .secondaryLabelColor
@@ -140,7 +140,10 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
             checker.check(site) { [weak self] status in
                 guard let self, i < self.rows.count, self.rows[i].site.id == site.id else { return }
                 switch status {
-                case .ok: self.rows[i].state = self.checker.claude[site.id]; self.rows[i].note = ""
+                case .ok:
+                    self.rows[i].state = self.checker.claude[site.id]
+                    self.rows[i].note = ""
+                    self.rows[i].linked = self.store.sites.first(where: { $0.id == site.id })?.claudeLinked ?? false
                 case .failed(let why): self.rows[i].state = nil; self.rows[i].note = why
                 case .legacy: self.rows[i].state = nil; self.rows[i].note = "Pluginet behöver uppdateras först."
                 case .unknown: break
