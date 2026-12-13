@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settings: SettingsWindowController?
     private var search: SearchWindowController?
     private var themeUpdate: ThemeUpdateWindowController?
+    private var claudeAccess: ClaudeAccessWindowController?
     private let checker = SiteChecker()
     private let updater = AppUpdater()
     private var updateTimer: Timer?
@@ -69,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let themes = NSMenuItem(title: "Uppdatera tema…", action: #selector(showThemeUpdate), keyEquivalent: "")
         themes.target = self
         menu.addItem(themes)
+        let claude = NSMenuItem(title: "Claude-åtkomst…", action: #selector(showClaudeAccess), keyEquivalent: "")
+        claude.target = self
+        menu.addItem(claude)
         menu.addItem(.separator())
         if let v = updater.installedVersion {
             let restart = NSMenuItem(title: "Starta om för version \(v)", action: #selector(restartForUpdate), keyEquivalent: "")
@@ -123,6 +127,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openGoogle(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { Opener.openURL(url) }
+    }
+
+    @objc private func showClaudeAccess() {
+        if claudeAccess == nil { claudeAccess = ClaudeAccessWindowController(store: store, checker: checker) }
+        claudeAccess?.show()
     }
 
     @objc private func showThemeUpdate() {

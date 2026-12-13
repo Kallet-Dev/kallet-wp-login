@@ -27,6 +27,8 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 
 **Uppdatera pluginet direkt:** i *Uppdatera tema…* finns knappen *Uppdatera pluginet på sajterna*. Den ber varje sajt hämta senaste versionen av Kallet WP Login från GitHub direkt (signerad förfrågan, samma nyckel som inloggningen), i stället för att vänta på schemat. Kräver plugin 0.8.0 på sajten. Sajter med `KALLET_LOGIN_NO_AUTOUPDATE` svarar att de är avstängda. GitHub tillåter få anrop per timme från samma IP-adress, så på webbhotell med många sajter kan några behöva försökas igen senare.
 
+**Claude-åtkomst:** *Claude-åtkomst…* i menyn styr vilka sajter Claude får arbeta med. *Ställ in åtkomst…* skapar på varje vald sajt användaren `claude-assistant` (administratör eller redaktör) med ett programlösenord, som visas en gång så att du kan lägga in det hos Claude. Åtkomsten är avstängd från början. *Slå på* släpper in Claude i 1, 4 eller 8 timmar eller tills vidare, och *Slå av* stänger den direkt. Det är pluginet på sajten som avgör: när åtkomsten är av eller har gått ut nekas inloggning med programlösenordet, så inget lösenord behöver bytas. *Visa vad Claude gjort* visar de senaste REST-anropen, och *Ta bort åtkomst* raderar användaren. Kräver plugin 0.9.0 och att WordPress tillåter programlösenord (5.6 eller nyare, https).
+
 **Många sajter:** med fler än åtta sajter visas *Sök sajt…* (⌘F) i menyn. Skriv, tryck Retur och sajten öppnas.
 
 **iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.
