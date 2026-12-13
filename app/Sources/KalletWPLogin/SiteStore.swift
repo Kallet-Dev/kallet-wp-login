@@ -81,6 +81,16 @@ final class SiteStore {
         save()
     }
 
+    /// Markerar att programlösenordet är inlagt hos Claude (eller inte).
+    func setClaudeLinked(_ ids: [UUID], _ value: Bool) {
+        var changed = false
+        for i in sites.indices where ids.contains(sites[i].id) && (sites[i].claudeLinked ?? false) != value {
+            sites[i].claudeLinked = value
+            changed = true
+        }
+        if changed { save() }
+    }
+
     func remove(_ site: Site) {
         sites.removeAll { $0.id == site.id }
         SecretStore.remove(site.id.uuidString)

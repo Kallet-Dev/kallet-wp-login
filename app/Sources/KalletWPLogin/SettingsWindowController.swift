@@ -414,7 +414,8 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         let ga = gaField.stringValue.trimmingCharacters(in: .whitespaces)
         let sc = scField.stringValue.trimmingCharacters(in: .whitespaces)
         let site = Site(id: existing?.id ?? UUID(), name: name, url: url, user: user, upload: upload,
-                        analyticsPropertyID: ga.isEmpty ? nil : ga, searchConsoleProperty: sc.isEmpty ? nil : sc)
+                        analyticsPropertyID: ga.isEmpty ? nil : ga, searchConsoleProperty: sc.isEmpty ? nil : sc,
+                        claudeLinked: existing?.claudeLinked)
         let secret = secretOverride ?? secretField.stringValue
         store.upsert(site, secret: secret.isEmpty ? nil : secret)
         if let upload, !ftpPassField.stringValue.isEmpty { store.setFTPPassword(ftpPassField.stringValue, for: upload) }

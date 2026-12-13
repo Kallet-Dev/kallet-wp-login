@@ -7,6 +7,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         var site: Site
         var selected = false
         var state: ClaudeAccess.State?
+        var linked = false
         var note = "Kontrollerar…"
     }
 
@@ -21,6 +22,8 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
     private let setupButton = NSButton(title: "Ställ in åtkomst…", target: nil, action: nil)
     private let logButton = NSButton(title: "Visa vad Claude gjort", target: nil, action: nil)
     private let removeButton = NSButton(title: "Ta bort åtkomst", target: nil, action: nil)
+    private let linkButton = NSButton(title: "Markera som inlagd hos Claude", target: nil, action: nil)
+    private let unlinkButton = NSButton(title: "Ta bort markering", target: nil, action: nil)
     private let allButton = NSButton(title: "Markera alla", target: nil, action: nil)
     private let statusLabel = NSTextField(labelWithString: "")
     private var rows: [Row] = []
@@ -44,7 +47,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
 
     func show() {
         guard !busy else { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); return }
-        rows = store.sites.map { Row(site: $0) }
+        rows = store.sites.map { Row(site: $0, linked: $0.claudeLinked ?? false) }
         table.reloadData()
         refresh()
         updateButtons()
@@ -60,7 +63,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
 
-        for (id, title, width) in [("use", "", 30.0), ("site", "Sajt", 280.0), ("state", "Claude-åtkomst", 380.0)] {
+        for (id, title, width) in [("use", "", 30.0), ("site", "Sajt", 230.0), ("link", "Hos Claude", 130.0), ("state", "Claude-åtkomst", 290.0)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             col.title = title
             col.width = CGFloat(width)
@@ -90,6 +93,11 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         logButton.action = #selector(showLog)
         removeButton.target = self
         removeButton.action = #selector(removeAccess)
+        linkButton.target = self
+        linkButton.action = #selector(markLinked)
+        linkButton.toolTip = "Använd när du har lagt in sajtens lösenord hos Claude. Appen kan inte se det själv, så det är en markering du sätter."
+        unlinkButton.target = self
+        unlinkButton.action = #selector(markUnlinked)
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.lineBreakMode = .byTruncatingTail
 
@@ -99,15 +107,18 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         let row2 = NSStackView(views: [setupButton, rolePopup, NSView(), logButton, removeButton])
         row2.orientation = .horizontal
         row2.spacing = 8
+        let row3 = NSStackView(views: [linkButton, unlinkButton, NSView()])
+        row3.orientation = .horizontal
+        row3.spacing = 8
 
         guard let content = window.contentView else { return }
-        let stack = NSStackView(views: [hint, scroll, row1, row2, statusLabel])
+        let stack = NSStackView(views: [hint, scroll, row1, row2, row3, statusLabel])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
-        for v in [hint, scroll, row1, row2, statusLabel] as [NSView] {
+        for v in [hint, scroll, row1, row2, row3, statusLabel] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             v.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
             v.trailingAnchor.constraint(equalTo: stack.trailingAnchor).isActive = true
@@ -149,6 +160,8 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
         offButton.isEnabled = any
         setupButton.isEnabled = any
         removeButton.isEnabled = any
+        linkButton.isEnabled = any
+        unlinkButton.isEnabled = any
         logButton.isEnabled = !sel.isEmpty && !busy
         allButton.isEnabled = !busy
         allButton.title = rows.allSatisfy({ $0.selected }) && !rows.isEmpty ? "Avmarkera alla" : "Markera alla"
@@ -172,6 +185,17 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
 
     private var chosenMinutes: Int { Self.durations[max(0, durationPopup.indexOfSelectedItem)].minutes }
     private var chosenRole: String { rolePopup.indexOfSelectedItem == 1 ? "editor" : "administrator" }
+
+    @objc private func markLinked() { setLinked(true) }
+    @objc private func markUnlinked() { setLinked(false) }
+
+    private func setLinked(_ value: Bool) {
+        let idx = selectedIndices()
+        guard !idx.isEmpty else { return }
+        store.setClaudeLinked(idx.map { rows[$0].site.id }, value)
+        for i in idx { rows[i].linked = value }
+        table.reloadData()
+    }
 
     @objc private func turnOn() { run("on", minutes: chosenMinutes) }
     @objc private func turnOff() { run("off") }
@@ -239,6 +263,9 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
                     let until = (obj["until"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
                     switch action {
                     case "setup":
+                        // Ett nytt lösenord gör det gamla hos Claude ogiltigt.
+                        self.store.setClaudeLinked([site.id], false)
+                        self.rows[i].linked = false
                         let r = obj["role"] as? String ?? role
                         self.rows[i].state = ClaudeAccess.State(exists: true, enabled: false, until: nil, role: r)
                         if let pw = obj["appPassword"] as? String {
@@ -251,6 +278,8 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
                     case "off":
                         self.rows[i].state = ClaudeAccess.State(exists: true, enabled: false, until: nil, role: self.rows[i].state?.role ?? "")
                     case "remove":
+                        self.store.setClaudeLinked([site.id], false)
+                        self.rows[i].linked = false
                         self.rows[i].state = ClaudeAccess.State(exists: false, enabled: false)
                     default: break
                     }
@@ -308,7 +337,13 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
             box.isEnabled = !busy
             return box
         case "site":
-            return label(r.site.name)
+            let t = label(r.site.name)
+            if r.linked { t.textColor = .systemBlue }
+            return t
+        case "link":
+            let t = label(r.linked ? "✓ Inlagd" : "–")
+            t.textColor = r.linked ? .systemBlue : .secondaryLabelColor
+            return t
         default:
             let text = r.note.isEmpty ? ClaudeAccess.describe(r.state) : r.note
             let t = label(text)

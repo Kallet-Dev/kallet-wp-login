@@ -12,9 +12,12 @@ public struct Site: Codable, Identifiable, Equatable {
     public var analyticsPropertyID: String?
     /// Search Console-egenskap, till exempel "sc-domain:example.com" eller "https://example.com/".
     public var searchConsoleProperty: String?
+    /// Användaren har lagt in sajtens programlösenord hos Claude. Bara en markering i appen.
+    public var claudeLinked: Bool?
 
     public init(id: UUID = UUID(), name: String, url: String, user: String, upload: UploadConfig? = nil,
-                analyticsPropertyID: String? = nil, searchConsoleProperty: String? = nil) {
+                analyticsPropertyID: String? = nil, searchConsoleProperty: String? = nil, claudeLinked: Bool? = nil) {
+        self.claudeLinked = claudeLinked
         self.analyticsPropertyID = analyticsPropertyID
         self.searchConsoleProperty = searchConsoleProperty
         self.id = id
