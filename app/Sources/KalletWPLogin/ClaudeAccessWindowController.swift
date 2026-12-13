@@ -275,8 +275,10 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
                         }
                     case "on":
                         self.rows[i].state = ClaudeAccess.State(exists: true, enabled: true, until: until, role: self.rows[i].state?.role ?? "")
+                        self.checker.setClaude(site.id, self.rows[i].state)
                     case "off":
                         self.rows[i].state = ClaudeAccess.State(exists: true, enabled: false, until: nil, role: self.rows[i].state?.role ?? "")
+                        self.checker.setClaude(site.id, self.rows[i].state)
                     case "remove":
                         self.store.setClaudeLinked([site.id], false)
                         self.rows[i].linked = false

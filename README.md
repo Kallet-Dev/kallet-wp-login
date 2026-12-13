@@ -29,6 +29,8 @@ Varje sajt har ett litet tillägg (`plugin/kallet-wp-login.php`) och en egen hem
 
 **Claude-åtkomst:** *Claude-åtkomst…* i menyn styr vilka sajter Claude får arbeta med. *Ställ in åtkomst…* skapar på varje vald sajt användaren `claude-assistant` (administratör eller redaktör) med ett programlösenord, som visas en gång så att du kan lägga in det hos Claude. Åtkomsten är avstängd från början. *Slå på* släpper in Claude i 1, 4 eller 8 timmar eller tills vidare, och *Slå av* stänger den direkt. Det är pluginet på sajten som avgör: när åtkomsten är av eller har gått ut nekas inloggning med programlösenordet, så inget lösenord behöver bytas. *Visa vad Claude gjort* visar de senaste REST-anropen, och *Ta bort åtkomst* raderar användaren. Kolumnen *Hos Claude* och blå sajtnamn visar vilka sajter du har lagt in hos Claude. I huvudmenyn blir pricken blå för en sajt som fungerar och är inlagd hos Claude. Går något fel visas den vanliga färgen (orange eller röd) i stället. Appen kan inte se det själv, så du sätter markeringen med *Markera som inlagd hos Claude*. Den nollställs när du ställer in åtkomsten på nytt eller tar bort den, eftersom det gamla lösenordet då slutar gälla. Kräver plugin 0.9.0 och att WordPress tillåter programlösenord (5.6 eller nyare, https).
 
+**Snabbval i menyn:** för en sajt som är inställd för Claude visar undermenyn *Slå på Claude i 4 timmar* eller, när åtkomsten är på, *Slå av Claude (på till …)*.
+
 **Många sajter:** med fler än åtta sajter visas *Sök sajt…* (⌘F) i menyn. Skriv, tryck Retur och sajten öppnas.
 
 **iPhone:** `web/kallet-login.html` är webbappen. I Mac-appen: Hantera sajter → Kopiera alla, klistra in i webbappen.

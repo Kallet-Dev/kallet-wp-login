@@ -114,6 +114,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         login.target = self
         login.representedObject = site.id
         sub.addItem(login)
+        // Claude-åtkomst: visas när sajten har ställts in. Tillståndet är det som senast kontrollerades.
+        if let st = checker.claude[site.id], st.exists {
+            sub.addItem(.separator())
+            let live = st.enabled && (st.until ?? .distantPast) > Date()
+            let claude = NSMenuItem(title: live ? "Slå av Claude (\(ClaudeAccess.describe(st).lowercased()))" : "Slå på Claude i 4 timmar",
+                                    action: live ? #selector(claudeOff(_:)) : #selector(claudeOn(_:)), keyEquivalent: "")
+            claude.target = self
+            claude.representedObject = site.id
+            sub.addItem(claude)
+        }
         sub.addItem(.separator())
         let sc = NSMenuItem(title: "Search Console", action: #selector(openGoogle(_:)), keyEquivalent: "")
         sc.target = self
@@ -127,6 +137,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         sub.addItem(ga)
         return sub
+    }
+
+    @objc private func claudeOn(_ sender: NSMenuItem) { setClaude(sender, on: true) }
+    @objc private func claudeOff(_ sender: NSMenuItem) { setClaude(sender, on: false) }
+
+    private func setClaude(_ sender: NSMenuItem, on: Bool) {
+        guard let id = sender.representedObject as? UUID, let site = store.sites.first(where: { $0.id == id }) else { return }
+        guard let secret = SecretStore.stored(site.id.uuidString) else {
+            Opener.alert("Nyckel saknas för \(site.name)", "Klistra in nyckeln under Hantera sajter.")
+            return
+        }
+        ClaudeAccessClient.perform(on ? "on" : "off", site: site, secret: secret, minutes: on ? 240 : 0) { [weak self] result in
+            switch result {
+            case .failure(let e):
+                Opener.alert("Kunde inte ändra Claude-åtkomsten på \(site.name)", e.message)
+            case .success(let obj):
+                let until = (obj["until"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                let state = ClaudeAccess.State(exists: true, enabled: on, until: on ? until : nil,
+                                               role: self?.checker.claude[site.id]?.role ?? "")
+                self?.checker.setClaude(site.id, state)
+                Opener.alert(on ? "Claude har åtkomst till \(site.name)" : "Claude-åtkomsten på \(site.name) är avstängd",
+                             on ? "Åtkomsten gäller i 4 timmar eller tills du slår av den." : "Claude kan inte längre arbeta på sajten.")
+            }
+        }
     }
 
     @objc private func openGoogle(_ sender: NSMenuItem) {
