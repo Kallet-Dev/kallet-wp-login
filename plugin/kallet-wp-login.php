@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.8.0
+ * Version: 0.9.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -21,7 +21,10 @@ if ( ! class_exists( 'Kallet_WP_Login' ) ) :
 final class Kallet_WP_Login {
 
 	const OPTION_SECRET = 'kallet_wp_login_secret';
-	const VERSION       = '0.8.0';
+	const CLAUDE_OPTION = 'kallet_wp_login_claude';
+	const CLAUDE_LOG    = 'kallet_wp_login_claude_log';
+	const CLAUDE_LOGIN  = 'claude-assistant';
+	const VERSION       = '0.9.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -30,6 +33,9 @@ final class Kallet_WP_Login {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'maybe_login' ), 1 );
 		add_action( 'admin_menu', array( __CLASS__, 'admin_menu' ) );
+		// add_action är samma sak som add_filter i WordPress. Används för filtren så att testerna kan stubba en funktion.
+		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'claude_gate' ), 10, 4 );
+		add_action( 'rest_pre_dispatch', array( __CLASS__, 'claude_log' ), 10, 3 );
 	}
 
 	/** Hemlig nyckel: konstanten i wp-config.php vinner, annars sparas en slumpad i databasen. */
@@ -144,6 +150,150 @@ final class Kallet_WP_Login {
 			return 'bad_zip';
 		}
 		return array( $slug, trim( $m[1] ) );
+	}
+
+	// ---- Åtkomst för Claude: en egen användare med programlösenord som kan slås på och av härifrån. ----
+
+	/** Sparat tillstånd: användar-id och när åtkomsten går ut (0 = avstängd). */
+	private static function claude_state() {
+		$o   = get_option( self::CLAUDE_OPTION, array() );
+		$o   = is_array( $o ) ? $o : array();
+		$uid = isset( $o['uid'] ) ? (int) $o['uid'] : 0;
+		return array(
+			'uid'   => $uid,
+			'until' => isset( $o['until'] ) ? (int) $o['until'] : 0,
+			'role'  => isset( $o['role'] ) ? (string) $o['role'] : '',
+			'ok'    => $uid > 0 && false !== get_userdata( $uid ),
+		);
+	}
+
+	private static function claude_summary() {
+		$s = self::claude_state();
+		return (object) array(
+			'exists'  => $s['ok'],
+			'enabled' => $s['ok'] && $s['until'] > time(),
+			'until'   => $s['ok'] ? $s['until'] : 0,
+			'role'    => $s['ok'] ? $s['role'] : '',
+		);
+	}
+
+	/** Stänger av inloggning med Claudes programlösenord när åtkomsten är av eller har gått ut. */
+	public static function claude_gate( $error, $user, $item = null, $password = null ) {
+		$s = self::claude_state();
+		if ( $s['ok'] && is_object( $user ) && isset( $user->ID ) && (int) $user->ID === $s['uid'] && $s['until'] <= time() ) {
+			if ( ! is_object( $error ) || ! method_exists( $error, 'add' ) ) {
+				$error = new WP_Error();
+			}
+			$error->add( 'kallet_claude_off', 'Åtkomsten är avstängd.' );
+		}
+		return $error;
+	}
+
+	/** Loggar vad Claudes användare gör via REST (de senaste 100 anropen). */
+	public static function claude_log( $result, $server = null, $request = null ) {
+		$s = self::claude_state();
+		if ( $s['ok'] && $request && get_current_user_id() === $s['uid'] ) {
+			$log   = get_option( self::CLAUDE_LOG, array() );
+			$log   = is_array( $log ) ? $log : array();
+			$log[] = array( 't' => time(), 'm' => (string) $request->get_method(), 'r' => substr( (string) $request->get_route(), 0, 200 ) );
+			update_option( self::CLAUDE_LOG, array_slice( $log, -100 ), false );
+		}
+		return $result;
+	}
+
+	/** Hanterar ?kallet_claude=setup|on|off|remove|log. Returnerar aldrig. */
+	private static function handle_claude( array $q, $result, $key ) {
+		nocache_headers();
+		if ( 'ok' !== $result ) {
+			self::reject( $result, $key );
+		}
+		$action = isset( $_GET['kallet_claude'] ) && is_string( $_GET['kallet_claude'] ) ? $_GET['kallet_claude'] : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! in_array( $action, array( 'setup', 'on', 'off', 'remove', 'log' ), true ) ) {
+			self::reject( 'bad_action', $key, false );
+		}
+		$user = self::find_user( $q['u'] );
+		if ( ! $user ) {
+			self::reject( 'no_user', $key, false );
+		}
+		$needs = in_array( $action, array( 'setup', 'remove' ), true ) ? 'create_users' : 'manage_options';
+		if ( ! user_can( $user, $needs ) ) {
+			self::reject( 'forbidden', $key, false );
+		}
+		$nkey = 'kallet_login_n_' . md5( $q['n'] );
+		if ( get_transient( $nkey ) ) {
+			self::reject( 'replay', $key );
+		}
+		set_transient( $nkey, 1, self::MAX_AGE * 2 );
+
+		$s = self::claude_state();
+
+		if ( 'log' === $action ) {
+			$log = get_option( self::CLAUDE_LOG, array() );
+			wp_send_json( array( 'ok' => true, 'log' => is_array( $log ) ? array_slice( $log, -30 ) : array() ) );
+		}
+
+		if ( 'setup' === $action ) {
+			if ( ! function_exists( 'wp_is_application_passwords_available' ) || ! wp_is_application_passwords_available() ) {
+				self::reject( 'app_passwords_unavailable', $key, false );
+			}
+			$role = isset( $_GET['role'] ) && 'editor' === $_GET['role'] ? 'editor' : 'administrator'; // phpcs:ignore WordPress.Security.NonceVerification
+			if ( $s['ok'] ) {
+				$uid = $s['uid'];
+				wp_update_user( array( 'ID' => $uid, 'role' => $role ) );
+			} else {
+				if ( username_exists( self::CLAUDE_LOGIN ) ) {
+					self::reject( 'user_exists', $key, false );
+				}
+				$host = wp_parse_url( home_url(), PHP_URL_HOST );
+				$uid  = wp_insert_user(
+					array(
+						'user_login'   => self::CLAUDE_LOGIN,
+						'user_pass'    => wp_generate_password( 64 ),
+						'user_email'   => self::CLAUDE_LOGIN . '@' . ( $host ? $host : 'example' ) . '.invalid',
+						'display_name' => 'Claude',
+						'role'         => $role,
+					)
+				);
+				if ( is_wp_error( $uid ) ) {
+					self::reject( 'user_failed', $key, false );
+				}
+			}
+			$target = get_userdata( $uid );
+			if ( ! $target || ! wp_is_application_passwords_available_for_user( $target ) ) {
+				self::reject( 'app_passwords_unavailable', $key, false );
+			}
+			WP_Application_Passwords::delete_all_application_passwords( $uid );
+			$created = WP_Application_Passwords::create_new_application_password( $uid, array( 'name' => 'Claude' ) );
+			if ( is_wp_error( $created ) ) {
+				self::reject( 'user_failed', $key, false );
+			}
+			update_option( self::CLAUDE_OPTION, array( 'uid' => $uid, 'until' => 0, 'role' => $role ), true );
+			wp_send_json( array( 'ok' => true, 'username' => self::CLAUDE_LOGIN, 'appPassword' => (string) $created[0], 'role' => $role, 'enabled' => false ) );
+		}
+
+		if ( ! $s['ok'] ) {
+			self::reject( 'not_set_up', $key, false );
+		}
+
+		if ( 'on' === $action ) {
+			$m     = isset( $_GET['m'] ) && is_string( $_GET['m'] ) && ctype_digit( $_GET['m'] ) ? min( (int) $_GET['m'], 60 * 24 * 30 ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
+			$until = $m > 0 ? time() + $m * 60 : 4102444800; // 0 minuter = tills vidare (år 2100).
+			update_option( self::CLAUDE_OPTION, array( 'uid' => $s['uid'], 'until' => $until, 'role' => $s['role'] ), true );
+			wp_send_json( array( 'ok' => true, 'enabled' => true, 'until' => $until ) );
+		}
+
+		if ( 'off' === $action ) {
+			update_option( self::CLAUDE_OPTION, array( 'uid' => $s['uid'], 'until' => 0, 'role' => $s['role'] ), true );
+			wp_send_json( array( 'ok' => true, 'enabled' => false, 'until' => 0 ) );
+		}
+
+		// remove: tar bort användaren och programlösenordet. Innehåll flyttas till den som utförde borttagningen.
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+		WP_Application_Passwords::delete_all_application_passwords( $s['uid'] );
+		wp_delete_user( $s['uid'], (int) $user->ID );
+		delete_option( self::CLAUDE_OPTION );
+		delete_option( self::CLAUDE_LOG );
+		wp_send_json( array( 'ok' => true, 'enabled' => false, 'removed' => true ) );
 	}
 
 	private static function reject( $code, $key, $count = true ) {
@@ -318,7 +468,8 @@ final class Kallet_WP_Login {
 		$is_check = isset( $_GET['kallet_check'] ); // phpcs:ignore WordPress.Security.NonceVerification
 		$is_theme = isset( $_GET['kallet_theme'] ); // phpcs:ignore WordPress.Security.NonceVerification
 		$is_upd   = isset( $_GET['kallet_update'] ); // phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! $is_check && ! $is_theme && ! $is_upd && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$is_cl    = isset( $_GET['kallet_claude'] ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( ! $is_check && ! $is_theme && ! $is_upd && ! $is_cl && ! isset( $_GET['kallet_login'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			return;
 		}
 		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
@@ -346,6 +497,9 @@ final class Kallet_WP_Login {
 		if ( $is_upd ) {
 			self::handle_self_update( $q, $result, $key );
 		}
+		if ( $is_cl ) {
+			self::handle_claude( $q, $result, $key );
+		}
 
 		// Kontrollläge: bekräftar att pluginet, nyckeln och användaren stämmer. Loggar inte in någon.
 		if ( $is_check ) {
@@ -354,7 +508,7 @@ final class Kallet_WP_Login {
 			}
 			nocache_headers();
 			if ( 'ok' === $result ) {
-				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info(), self::themes_info() ) );
+				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info(), self::themes_info(), array( 'claude' => self::claude_summary() ) ) );
 			}
 			if ( 'no_user' !== $result ) {
 				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );

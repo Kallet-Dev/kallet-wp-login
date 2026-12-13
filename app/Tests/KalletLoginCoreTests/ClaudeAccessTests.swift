@@ -1,0 +1,35 @@
+import XCTest
+@testable import KalletLoginCore
+
+final class ClaudeAccessTests: XCTestCase {
+    func testURLParts() throws {
+        let on = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "example.com", user: "a", secret: "s", action: "on", minutes: 60,
+                                                    now: Date(timeIntervalSince1970: 1000), nonce: "abcdef123456")).absoluteString
+        XCTAssertTrue(on.hasPrefix("https://example.com/?kallet_claude=on&u=a&t=1000&n=abcdef123456&s="))
+        XCTAssertTrue(on.hasSuffix("&m=60"))
+        let setup = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "example.com", user: "a", secret: "s", action: "setup", role: "editor")).absoluteString
+        XCTAssertTrue(setup.hasSuffix("&role=editor"))
+        let bad = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "example.com", user: "a", secret: "s", action: "setup", role: "x")).absoluteString
+        XCTAssertTrue(bad.hasSuffix("&role=administrator"))
+        XCTAssertNil(ClaudeAccess.makeURL(siteURL: "example.com", user: "a", secret: "s", action: "delete"))
+    }
+
+    func testDescribe() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(ClaudeAccess.describe(nil, now: now), "Pluginet behöver uppdateras")
+        XCTAssertEqual(ClaudeAccess.describe(ClaudeAccess.State(exists: false, enabled: false), now: now), "Ej inställd")
+        XCTAssertEqual(ClaudeAccess.describe(ClaudeAccess.State(exists: true, enabled: false), now: now), "Av")
+        // Utgången tid räknas som av, även om pluginet inte hunnit uppdatera sitt svar.
+        XCTAssertEqual(ClaudeAccess.describe(ClaudeAccess.State(exists: true, enabled: true, until: now.addingTimeInterval(-5)), now: now), "Av")
+        XCTAssertEqual(ClaudeAccess.describe(ClaudeAccess.State(exists: true, enabled: true, until: Date(timeIntervalSince1970: 4_102_444_800)), now: now), "På tills vidare")
+        XCTAssertTrue(ClaudeAccess.describe(ClaudeAccess.State(exists: true, enabled: true, until: now.addingTimeInterval(3600)), now: now).hasPrefix("På till "))
+    }
+
+    func testParseState() {
+        let s = ClaudeAccess.state(from: ["exists": true, "enabled": true, "until": 1_900_000_000, "role": "editor"])
+        XCTAssertEqual(s?.exists, true)
+        XCTAssertEqual(s?.role, "editor")
+        XCTAssertEqual(s?.until, Date(timeIntervalSince1970: 1_900_000_000))
+        XCTAssertNil(ClaudeAccess.state(from: [:]))
+    }
+}

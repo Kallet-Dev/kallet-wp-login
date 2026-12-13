@@ -32,6 +32,8 @@ final class SiteChecker {
     /// Anropas på huvudtråden när pluginet rapporterar Google-id från Site Kit.
     /// Installerade teman per sajt (slug → version), om pluginet är nytt nog att rapportera dem.
     private(set) var themes: [UUID: [String: String]] = [:]
+    /// Claude-åtkomst per sajt, om pluginet är nytt nog att rapportera den.
+    private(set) var claude: [UUID: ClaudeAccess.State] = [:]
     var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -68,6 +70,8 @@ final class SiteChecker {
                     status = .ok(obj["version"] as? String ?? "?")
                     let themeMap = (obj["themes"] as? [String: Any])?.compactMapValues { $0 as? String }
                     DispatchQueue.main.async { self?.themes[site.id] = themeMap }
+                    let claudeState = (obj["claude"] as? [String: Any]).flatMap { ClaudeAccess.state(from: $0) }
+                    DispatchQueue.main.async { self?.claude[site.id] = claudeState }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {
                         DispatchQueue.main.async { self?.onGoogleInfo?(site.id, ga, sc) }

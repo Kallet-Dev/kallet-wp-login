@@ -50,6 +50,7 @@ jobs:
           for c in ok badkey nouser nocheck; do php tests/check_mode.php "$c"; done
           php tests/theme_upload.php
           for c in ok badkey replay; do php tests/self_update.php "$c"; done
+          for c in on off notsetup badrole gate_off gate_on gate_other; do php tests/claude_access.php "$c"; done
 
   build-mac:
     needs: prepare
