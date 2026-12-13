@@ -88,21 +88,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Avsluta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    /// Statusprick för inloggning. Sajter som är inlagda hos Claude får också en blå prick till höger.
+    /// En prick per sajt. Blå = fungerar och är inlagd hos Claude. Annars grön, orange eller röd efter inloggningsstatus,
+    /// så ett fel syns även på en sajt som är inlagd hos Claude.
     private func apply(_ status: SiteStatus, to item: NSMenuItem, linked: Bool) {
-        item.image = AppDelegate.dots(status.color, linked: linked)
-        item.toolTip = status.text + (linked ? "\nBlå prick: inlagd hos Claude." : "")
+        var color = status.color
+        if linked, case .ok = status { color = .systemBlue }
+        item.image = AppDelegate.dot(color)
+        item.toolTip = status.text + (linked ? "\nInlagd hos Claude." : "")
     }
 
-    private static func dots(_ color: NSColor, linked: Bool) -> NSImage {
-        let width: CGFloat = linked ? 22 : 10
-        let img = NSImage(size: NSSize(width: width, height: 10), flipped: false) { _ in
+    private static func dot(_ color: NSColor) -> NSImage {
+        let img = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { rect in
             color.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: 8, height: 8)).fill()
-            if linked {
-                NSColor.systemBlue.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 13, y: 1, width: 8, height: 8)).fill()
-            }
+            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
             return true
         }
         img.isTemplate = false
