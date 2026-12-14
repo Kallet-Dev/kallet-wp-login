@@ -38,7 +38,7 @@ final class SiteChecker {
     func setClaude(_ id: UUID, _ state: ClaudeAccess.State?) { claude[id] = state }
 
     /// Anropas på huvudtråden när sajtens Claude-lösenord har använts, vilket betyder att det är inlagt hos Claude.
-    var onClaudeUsed: ((UUID) -> Void)?
+    var onClaudeUsed: ((UUID, Bool) -> Void)?
     var onGoogleInfo: ((UUID, String?, String?) -> Void)?
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -78,7 +78,7 @@ final class SiteChecker {
                     let claudeState = (obj["claude"] as? [String: Any]).flatMap { ClaudeAccess.state(from: $0) }
                     DispatchQueue.main.async {
                         self?.claude[site.id] = claudeState
-                        if claudeState?.exists == true { self?.onClaudeUsed?(site.id) }
+                        if let st = claudeState { self?.onClaudeUsed?(site.id, st.exists && st.lastUsed != nil) }
                     }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {
