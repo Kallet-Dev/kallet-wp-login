@@ -378,6 +378,9 @@ final class CredentialsWindowController: NSObject, NSTableViewDataSource, NSTabl
     private var items: [Item]
     private let window: NSWindow
     private let table = NSTableView()
+    private let nextButton = NSButton(title: "Kopiera nästa", target: nil, action: nil)
+    private let nextLabel = NSTextField(labelWithString: "")
+    private var step = 0  // 0,2,4 … = användare, 1,3,5 … = lösenord
 
     init(items: [Item]) {
         self.items = items
@@ -388,7 +391,7 @@ final class CredentialsWindowController: NSObject, NSTableViewDataSource, NSTabl
         window.isReleasedWhenClosed = false
         window.delegate = self
 
-        let hint = NSTextField(wrappingLabelWithString: "Säg till Claude: \"Lägg in åtkomst för \(items.first?.host ?? "sajten")\". Claude öppnar då en säker ruta där du klistrar in användare och lösenord, en sajt i taget. Använd knapparna här för att kopiera. Lösenorden visas bara nu och försvinner när du stänger fönstret. Åtkomsten är avstängd tills du slår på den.")
+        let hint = NSTextField(wrappingLabelWithString: "Säg till Claude: \"Lägg in åtkomst för \(items.first?.host ?? "sajten")\". Claude öppnar då en säker ruta där du klistrar in användare och lösenord, en sajt i taget. Klicka på Kopiera nästa för att kopiera användare och lösenord, ett i taget. Lösenorden visas bara nu och försvinner när du stänger fönstret. Åtkomsten är avstängd tills du slår på den.")
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
 
@@ -406,8 +409,19 @@ final class CredentialsWindowController: NSObject, NSTableViewDataSource, NSTabl
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
 
+        nextButton.target = self
+        nextButton.action = #selector(copyNext)
+        nextButton.bezelStyle = .rounded
+        nextButton.keyEquivalent = "\r"
+        nextLabel.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        nextLabel.textColor = .secondaryLabelColor
+        nextLabel.stringValue = "Klicka för att kopiera användare, sedan lösenord, sajt för sajt."
+        let nextRow = NSStackView(views: [nextButton, nextLabel])
+        nextRow.orientation = .horizontal
+        nextRow.spacing = 12
+
         guard let content = window.contentView else { return }
-        let stack = NSStackView(views: [hint, scroll])
+        let stack = NSStackView(views: [hint, scroll, nextRow])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -424,6 +438,25 @@ final class CredentialsWindowController: NSObject, NSTableViewDataSource, NSTabl
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
         ])
+    }
+
+    /// Kopierar användare, sedan lösenord, för en sajt i taget. Ett enda klick per inklistring.
+    @objc private func copyNext() {
+        let site = step / 2
+        guard site < items.count else {
+            nextLabel.stringValue = "Alla sajter är kopierade. Stäng fönstret när du är klar."
+            nextButton.isEnabled = false
+            return
+        }
+        let isUser = step % 2 == 0
+        copy(site, user: isUser)
+        let it = items[site]
+        nextLabel.stringValue = isUser
+            ? "\(it.host): användare kopierad. Klistra in den, klicka sedan igen för lösenordet."
+            : "\(it.host): lösenord kopierat. Klistra in det. Klicka för nästa sajt."
+        step += 1
+        if step / 2 >= items.count && step % 2 == 0 { nextButton.title = "Klart" }
+        table.selectRowIndexes(IndexSet(integer: site), byExtendingSelection: false)
     }
 
     func show() {
