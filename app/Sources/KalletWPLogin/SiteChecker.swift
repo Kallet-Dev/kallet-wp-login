@@ -78,7 +78,7 @@ final class SiteChecker {
                     let claudeState = (obj["claude"] as? [String: Any]).flatMap { ClaudeAccess.state(from: $0) }
                     DispatchQueue.main.async {
                         self?.claude[site.id] = claudeState
-                        if claudeState?.lastUsed != nil { self?.onClaudeUsed?(site.id) }
+                        if claudeState?.exists == true { self?.onClaudeUsed?(site.id) }
                     }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {
