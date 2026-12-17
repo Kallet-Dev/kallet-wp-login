@@ -50,11 +50,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 item.representedObject = site.id
                 if submenus { item.submenu = siteSubmenu(for: site) }
                 // Visa senast kända status direkt och förnya den om den är äldre än en halv minut.
-                if let known = checker.cached(site) { apply(known.status, to: item, linked: site.claudeLinked ?? false) } else { apply(.unknown, to: item, linked: site.claudeLinked ?? false) }
+                if let known = checker.cached(site) { apply(known.status, to: item, site: site) } else { apply(.unknown, to: item, site: site) }
                 if (checker.cached(site)?.age ?? .infinity) > 30 {
                     checker.check(site) { [weak self, weak item] status in
                         guard let self, let item else { return }
-                        self.apply(status, to: item, linked: site.claudeLinked ?? false)
+                        self.apply(status, to: item, site: site)
                     }
                 }
                 menu.addItem(item)
@@ -90,13 +90,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Avsluta", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    /// En prick per sajt. Blå = fungerar och är inlagd hos Claude. Annars grön, orange eller röd efter inloggningsstatus,
-    /// så ett fel syns även på en sajt som är inlagd hos Claude.
-    private func apply(_ status: SiteStatus, to item: NSMenuItem, linked: Bool) {
+    /// En prick per sajt. Lila = Claude är påslagen just nu. Blå = fungerar och är inlagd hos Claude.
+    /// Annars grön, orange eller röd efter inloggningsstatus, så ett fel syns även på en sajt som är inlagd hos Claude.
+    private func apply(_ status: SiteStatus, to item: NSMenuItem, site: Site) {
+        let linked = site.claudeLinked ?? false
         var color = status.color
-        if linked, case .ok = status { color = .systemBlue }
+        var note = ""
+        if case .ok = status {
+            if let st = checker.claude[site.id], st.exists, st.enabled, let until = st.until, until > Date() {
+                color = .systemPurple
+                if until.timeIntervalSince1970 > 4_000_000_000 {
+                    note = "\nClaude är påslagen tills vidare."
+                } else {
+                    let f = DateFormatter()
+                    f.dateFormat = "HH:mm"
+                    note = "\nClaude är påslagen till \(f.string(from: until))."
+                }
+            } else if linked {
+                color = .systemBlue
+                note = "\nInlagd hos Claude."
+            }
+        }
         item.image = AppDelegate.dot(color)
-        item.toolTip = status.text + (linked ? "\nInlagd hos Claude." : "")
+        item.toolTip = status.text + note
     }
 
     private static func dot(_ color: NSColor) -> NSImage {
