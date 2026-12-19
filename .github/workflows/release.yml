@@ -51,6 +51,7 @@ jobs:
           php tests/theme_upload.php
           for c in ok badkey replay; do php tests/self_update.php "$c"; done
           for c in on off notsetup badrole gate_off gate_on gate_other; do php tests/claude_access.php "$c"; done
+          for c in ok conflict off other invalid restore nobackup; do php tests/elementor.php "$c"; done
 
   build-mac:
     needs: prepare
