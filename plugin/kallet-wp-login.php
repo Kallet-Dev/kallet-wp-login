@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.10.0
+ * Version: 0.11.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -24,7 +24,7 @@ final class Kallet_WP_Login {
 	const CLAUDE_OPTION = 'kallet_wp_login_claude';
 	const CLAUDE_LOG    = 'kallet_wp_login_claude_log';
 	const CLAUDE_LOGIN  = 'claude-assistant';
-	const VERSION       = '0.10.0';
+	const VERSION       = '0.11.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -36,6 +36,7 @@ final class Kallet_WP_Login {
 		// add_action är samma sak som add_filter i WordPress. Används för filtren så att testerna kan stubba en funktion.
 		add_action( 'wp_authenticate_application_password_errors', array( __CLASS__, 'claude_gate' ), 10, 4 );
 		add_action( 'rest_pre_dispatch', array( __CLASS__, 'claude_log' ), 10, 3 );
+		add_action( 'rest_api_init', array( __CLASS__, 'elementor_routes' ) );
 	}
 
 	/** Hemlig nyckel: konstanten i wp-config.php vinner, annars sparas en slumpad i databasen. */
@@ -213,6 +214,166 @@ final class Kallet_WP_Login {
 			update_option( self::CLAUDE_LOG, array_slice( $log, -100 ), false );
 		}
 		return $result;
+	}
+
+	// ---- Elementor: Claude kan läsa och skriva en sidas Elementor-innehåll medan åtkomsten är på. ----
+
+	const EL_MAX_BYTES = 5242880; // 5 MB.
+	const EL_KEEP      = 8;       // Antal säkerhetskopior per sida.
+
+	public static function elementor_routes() {
+		if ( ! function_exists( 'register_rest_route' ) ) {
+			return;
+		}
+		$perm = array( __CLASS__, 'elementor_permission' );
+		register_rest_route( 'kallet/v1', '/elementor/(?P<id>\d+)', array(
+			array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'elementor_get' ), 'permission_callback' => $perm ),
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'elementor_save' ), 'permission_callback' => $perm ),
+		) );
+		register_rest_route( 'kallet/v1', '/elementor/(?P<id>\d+)/restore', array(
+			array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'elementor_restore' ), 'permission_callback' => $perm ),
+		) );
+	}
+
+	/** Bara Claudes användare, och bara medan åtkomsten är påslagen. */
+	public static function elementor_permission( $request = null ) {
+		$s = self::claude_state();
+		if ( ! $s['ok'] || get_current_user_id() !== $s['uid'] || $s['until'] <= time() ) {
+			return false;
+		}
+		$id = $request ? (int) $request->get_param( 'id' ) : 0;
+		return $id > 0 && current_user_can( 'edit_post', $id );
+	}
+
+	private static function elementor_hash( $raw ) {
+		return sha1( (string) $raw );
+	}
+
+	private static function elementor_raw( $id ) {
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		return is_string( $raw ) ? $raw : '';
+	}
+
+	/** Alla element ska ha elType och id; ingen annan struktur släpps in. */
+	public static function elementor_valid( $data, $depth = 0 ) {
+		if ( ! is_array( $data ) || $depth > 40 ) {
+			return false;
+		}
+		foreach ( $data as $el ) {
+			if ( ! is_array( $el ) || empty( $el['elType'] ) || ! is_string( $el['elType'] ) || ! isset( $el['id'] ) || ! is_scalar( $el['id'] ) ) {
+				return false;
+			}
+			if ( isset( $el['elements'] ) && ! self::elementor_valid( $el['elements'], $depth + 1 ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static function elementor_backups( $id ) {
+		$out = array();
+		foreach ( (array) get_post_meta( $id, '_kallet_el_backup' ) as $b ) {
+			$b = is_string( $b ) ? json_decode( $b, true ) : null;
+			if ( is_array( $b ) && isset( $b['t'], $b['d'] ) ) {
+				$out[] = $b;
+			}
+		}
+		return $out;
+	}
+
+	private static function elementor_clear_cache( $id ) {
+		delete_post_meta( $id, '_elementor_css' );
+		if ( class_exists( '\\Elementor\\Plugin' ) && isset( \Elementor\Plugin::$instance->files_manager ) ) {
+			\Elementor\Plugin::$instance->files_manager->clear_cache();
+		}
+		clean_post_cache( $id );
+	}
+
+	private static function elementor_write( $id, $json ) {
+		update_post_meta( $id, '_elementor_data', wp_slash( $json ) );
+		update_post_meta( $id, '_elementor_edit_mode', 'builder' );
+		self::elementor_clear_cache( $id );
+	}
+
+	/** Sparar den nuvarande versionen som säkerhetskopia och rensar de äldsta. */
+	private static function elementor_backup( $id, $raw ) {
+		if ( '' === $raw ) {
+			return 0;
+		}
+		$t = time();
+		add_post_meta( $id, '_kallet_el_backup', wp_slash( wp_json_encode( array( 't' => $t, 'd' => $raw ) ) ) );
+		$all = self::elementor_backups( $id );
+		if ( count( $all ) > self::EL_KEEP ) {
+			usort( $all, function ( $a, $b ) { return $a['t'] <=> $b['t']; } );
+			delete_post_meta( $id, '_kallet_el_backup' );
+			foreach ( array_slice( $all, -self::EL_KEEP ) as $b ) {
+				add_post_meta( $id, '_kallet_el_backup', wp_slash( wp_json_encode( $b ) ) );
+			}
+		}
+		return $t;
+	}
+
+	public static function elementor_get( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$post = get_post( $id );
+		if ( ! $post ) {
+			return new WP_Error( 'kallet_not_found', 'Sidan finns inte.', array( 'status' => 404 ) );
+		}
+		$raw  = self::elementor_raw( $id );
+		$data = '' === $raw ? array() : json_decode( $raw, true );
+		return array(
+			'ok'      => true,
+			'id'      => $id,
+			'title'   => $post->post_title,
+			'status'  => $post->post_status,
+			'builder' => 'builder' === get_post_meta( $id, '_elementor_edit_mode', true ),
+			'hash'    => self::elementor_hash( $raw ),
+			'data'    => is_array( $data ) ? $data : array(),
+			'backups' => array_map( function ( $b ) { return (int) $b['t']; }, self::elementor_backups( $id ) ),
+		);
+	}
+
+	public static function elementor_save( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$body = $request->get_json_params();
+		$body = is_array( $body ) ? $body : array();
+		if ( ! get_post( $id ) ) {
+			return new WP_Error( 'kallet_not_found', 'Sidan finns inte.', array( 'status' => 404 ) );
+		}
+		if ( ! isset( $body['data'] ) || ! self::elementor_valid( $body['data'] ) ) {
+			return new WP_Error( 'kallet_bad_data', 'Innehållet är inte giltigt Elementor-data.', array( 'status' => 400 ) );
+		}
+		$json = wp_json_encode( $body['data'] );
+		if ( ! is_string( $json ) || strlen( $json ) > self::EL_MAX_BYTES ) {
+			return new WP_Error( 'kallet_too_big', 'Innehållet är för stort.', array( 'status' => 400 ) );
+		}
+		$raw = self::elementor_raw( $id );
+		if ( ! isset( $body['base_hash'] ) || ! is_string( $body['base_hash'] ) || ! hash_equals( self::elementor_hash( $raw ), $body['base_hash'] ) ) {
+			return new WP_Error( 'kallet_conflict', 'Sidan har ändrats sedan den lästes. Läs den igen.', array( 'status' => 409 ) );
+		}
+		$backup = self::elementor_backup( $id, $raw );
+		self::elementor_write( $id, $json );
+		return array( 'ok' => true, 'id' => $id, 'hash' => self::elementor_hash( $json ), 'backup' => $backup );
+	}
+
+	public static function elementor_restore( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$body = $request->get_json_params();
+		$t    = is_array( $body ) && isset( $body['backup'] ) && is_numeric( $body['backup'] ) ? (int) $body['backup'] : 0;
+		$all  = self::elementor_backups( $id );
+		usort( $all, function ( $a, $b ) { return $a['t'] <=> $b['t']; } );
+		$pick = null;
+		foreach ( $all as $b ) {
+			if ( 0 === $t || (int) $b['t'] === $t ) {
+				$pick = $b; // Utan tidsangivelse blir det den senaste.
+			}
+		}
+		if ( ! $pick ) {
+			return new WP_Error( 'kallet_no_backup', 'Ingen säkerhetskopia hittades.', array( 'status' => 404 ) );
+		}
+		self::elementor_backup( $id, self::elementor_raw( $id ) );
+		self::elementor_write( $id, $pick['d'] );
+		return array( 'ok' => true, 'id' => $id, 'hash' => self::elementor_hash( $pick['d'] ), 'restored' => (int) $pick['t'] );
 	}
 
 	/** Hanterar ?kallet_claude=setup|on|off|remove|log. Returnerar aldrig. */

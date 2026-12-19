@@ -59,3 +59,13 @@ Båda sidor använder samma signaturvektor, så appen och pluginet kan inte glid
 ## Bygga för hand
 
 `scripts/build-app.sh` bygger `build/Kallet WP Login.app` (Command Line Tools räcker).
+
+## Elementor via Claude
+
+Medan åtkomsten för Claude är påslagen kan Claude läsa och ändra en sidas Elementor-innehåll direkt (pluginet 0.11.0 eller nyare):
+
+- `GET  /wp-json/kallet/v1/elementor/<sid-id>` läser sidans innehåll och en `hash`.
+- `POST /wp-json/kallet/v1/elementor/<sid-id>` med `{data, base_hash}` sparar. Om sidan har ändrats sedan den lästes avvisas sparningen (409).
+- `POST /wp-json/kallet/v1/elementor/<sid-id>/restore` återställer den senaste säkerhetskopian (eller en given `backup`-tid).
+
+Före varje sparning sparas en säkerhetskopia (de åtta senaste behålls) och Elementors cache rensas. Funktionen går bara att använda som `claude-assistant` och bara när åtkomsten är på.
