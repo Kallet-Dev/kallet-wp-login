@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var themeUpdate: ThemeUpdateWindowController?
     private var claudeAccess: ClaudeAccessWindowController?
     private let checker = SiteChecker()
+    private lazy var macAccess = MacAccess(store: store, checker: checker)
+    private var macTimer: Timer?
     private let updater = AppUpdater()
     private var updateTimer: Timer?
 
@@ -28,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
+        // Ser till att Claude-trådar på den här Macen når sajterna: en stund efter start och sedan var sjätte timme.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in self?.macAccess.sync() }
+        macTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.macAccess.sync() }
+
         // Sök efter ny version en stund efter start och sedan var sjätte timme.
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.updater.check(userInitiated: false) }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -37,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Menyn byggs om varje gång den öppnas, så nya sajter syns direkt.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        macAccess.syncIfDue()
         menu.removeAllItems()
         if store.sites.isEmpty {
             let empty = NSMenuItem(title: "Inga sajter ännu", action: nil, keyEquivalent: "")

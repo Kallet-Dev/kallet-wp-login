@@ -267,6 +267,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
                     switch action {
                     case "setup":
                         // Ett nytt lösenord gör det gamla hos Claude ogiltigt.
+                        MacAccess.optIn(site.id)
                         self.store.setClaudeLinked([site.id], false)
                         self.rows[i].linked = false
                         let r = obj["role"] as? String ?? role
@@ -283,6 +284,7 @@ final class ClaudeAccessWindowController: NSObject, NSTableViewDataSource, NSTab
                         self.rows[i].state = ClaudeAccess.State(exists: true, enabled: false, until: nil, role: self.rows[i].state?.role ?? "")
                         self.checker.setClaude(site.id, self.rows[i].state)
                     case "remove":
+                        MacAccess.optOut(site.id)
                         self.store.setClaudeLinked([site.id], false)
                         self.rows[i].linked = false
                         self.rows[i].state = ClaudeAccess.State(exists: false, enabled: false)

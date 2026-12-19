@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.9.9
+ * Version: 0.10.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -24,7 +24,7 @@ final class Kallet_WP_Login {
 	const CLAUDE_OPTION = 'kallet_wp_login_claude';
 	const CLAUDE_LOG    = 'kallet_wp_login_claude_log';
 	const CLAUDE_LOGIN  = 'claude-assistant';
-	const VERSION       = '0.9.9';
+	const VERSION       = '0.10.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -251,9 +251,14 @@ final class Kallet_WP_Login {
 				self::reject( 'app_passwords_unavailable', $key, false );
 			}
 			$role = isset( $_GET['role'] ) && 'editor' === $_GET['role'] ? 'editor' : 'administrator'; // phpcs:ignore WordPress.Security.NonceVerification
+			// slot=mac: ett extra lösenord till Mac-appen. Rör varken rollen, tidsgränsen eller lösenordet som redan finns.
+			$slot    = isset( $_GET['slot'] ) && 'mac' === $_GET['slot']; // phpcs:ignore WordPress.Security.NonceVerification
+			$pw_name = $slot ? 'Claude Mac' : 'Claude';
 			if ( $s['ok'] ) {
 				$uid = $s['uid'];
-				wp_update_user( array( 'ID' => $uid, 'role' => $role ) );
+				if ( ! $slot ) {
+					wp_update_user( array( 'ID' => $uid, 'role' => $role ) );
+				}
 			} else {
 				if ( username_exists( self::CLAUDE_LOGIN ) ) {
 					self::reject( 'user_exists', $key, false );
@@ -276,13 +281,20 @@ final class Kallet_WP_Login {
 			if ( ! $target || ! wp_is_application_passwords_available_for_user( $target ) ) {
 				self::reject( 'app_passwords_unavailable', $key, false );
 			}
-			WP_Application_Passwords::delete_all_application_passwords( $uid );
-			$created = WP_Application_Passwords::create_new_application_password( $uid, array( 'name' => 'Claude' ) );
+			// Ersätter bara lösenordet med samma namn, så lösenordet i molnet och det på Macen finns sida vid sida.
+			foreach ( WP_Application_Passwords::get_user_application_passwords( $uid ) as $item ) {
+				if ( isset( $item['name'], $item['uuid'] ) && $pw_name === $item['name'] ) {
+					WP_Application_Passwords::delete_application_password( $uid, $item['uuid'] );
+				}
+			}
+			$created = WP_Application_Passwords::create_new_application_password( $uid, array( 'name' => $pw_name ) );
 			if ( is_wp_error( $created ) ) {
 				self::reject( 'user_failed', $key, false );
 			}
-			update_option( self::CLAUDE_OPTION, array( 'uid' => $uid, 'until' => 0, 'role' => $role ), true );
-			wp_send_json( array( 'ok' => true, 'username' => self::CLAUDE_LOGIN, 'appPassword' => (string) $created[0], 'role' => $role, 'enabled' => false ) );
+			if ( ! ( $slot && $s['ok'] ) ) {
+				update_option( self::CLAUDE_OPTION, array( 'uid' => $uid, 'until' => 0, 'role' => $role ), true );
+			}
+			wp_send_json( array( 'ok' => true, 'username' => self::CLAUDE_LOGIN, 'appPassword' => (string) $created[0], 'role' => $slot && $s['ok'] ? $s['role'] : $role, 'enabled' => $slot && $s['ok'] ? ( $s['until'] > time() ) : false ) );
 		}
 
 		if ( ! $s['ok'] ) {
