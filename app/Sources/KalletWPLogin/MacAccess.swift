@@ -161,6 +161,13 @@ final class MacAccess {
         let list = hosts.isEmpty ? "(inga än)" : hosts.joined(separator: ", ")
         return """
         \(beginMarker)
+        # Så arbetar du med användaren (gäller i alla trådar, även utanför WordPress)
+        - Gör så mycket som möjligt själv. Tänk två–tre gånger innan du ber användaren göra något: kan appen, pluginet eller ett kommando göra det åt hen?
+        - Be aldrig om lösenord, nycklar eller kodor i chatten. Be inte om inställningar i molnmiljön när det går att lösa på Macen.
+        - Måste användaren göra något: skriv ALLTID hela instruktionen från början till slut, numrerade steg, exakt var hen klickar och vad som visas. Aldrig ett steg i taget.
+        - Kolla att en inställning eller ett menyval finns innan du hänvisar till det. Gissa aldrig.
+        - Svara kort, på svenska, utan jargong.
+
         # Användarens WordPress-sajter (Kallet WP Login, på den här Macen)
         Gäller när användaren ber dig läsa eller ändra något på en av sina WordPress-sajter, i vilken tråd som helst.
         - Använd ~/.local/bin/kallet-site. Exempel: kallet-site kallet.se GET /wp/v2/pages?per_page=5
@@ -169,6 +176,7 @@ final class MacAccess {
         - Använd inte webbläsaren eller andra kopplingar för dessa sajter. Använd kallet-site.
         - Svarar kommandot att åtkomsten är avstängd: be användaren slå på den (menyraden, sajten, Slå på Claude i 4 timmar), och prova igen.
         - Läs först. Ändra bara det användaren ber om. Bekräfta före det som är svårt att ångra (radera, publicera, pris, betalning).
+        - Elementor: kallet-site SAJT GET /kallet/v1/elementor/SIDID läser sidan (data och hash). POST med {"data":[…],"base_hash":"…"} sparar och tar en säkerhetskopia. POST /kallet/v1/elementor/SIDID/restore ångrar. Börja med text och bilder, inte layout.
         - Kontrollera resultatet efteråt och be användaren slå av åtkomsten när ni är klara.
         \(endMarker)
         """
