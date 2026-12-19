@@ -35,4 +35,16 @@ final class ClaudeAccessTests: XCTestCase {
         XCTAssertEqual(used?.lastUsed, Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertNil(ClaudeAccess.state(from: [:]))
     }
+
+    func testSetupURLCarriesSlotOnlyWhenAsked() throws {
+        let plain = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "https://example.com", user: "pelle", secret: "k", action: "setup",
+                                                        now: Date(timeIntervalSince1970: 1_700_000_000), nonce: "abc"))
+        XCTAssertFalse(plain.absoluteString.contains("slot="))
+        let mac = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "https://example.com", user: "pelle", secret: "k", action: "setup",
+                                                      slot: "mac", now: Date(timeIntervalSince1970: 1_700_000_000), nonce: "abc"))
+        XCTAssertTrue(mac.absoluteString.contains("&slot=mac"))
+        let on = try XCTUnwrap(ClaudeAccess.makeURL(siteURL: "https://example.com", user: "pelle", secret: "k", action: "on",
+                                                     minutes: 60, slot: "mac", now: Date(timeIntervalSince1970: 1_700_000_000), nonce: "abc"))
+        XCTAssertFalse(on.absoluteString.contains("slot="))
+    }
 }

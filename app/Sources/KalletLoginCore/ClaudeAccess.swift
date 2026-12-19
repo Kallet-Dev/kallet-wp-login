@@ -46,7 +46,7 @@ public enum ClaudeAccess {
     }
 
     public static func makeURL(siteURL: String, user: String, secret: String, action: String,
-                               minutes: Int = 0, role: String = "administrator",
+                               minutes: Int = 0, role: String = "administrator", slot: String = "",
                                now: Date = Date(), nonce: String = LoginLink.makeNonce()) -> URL? {
         guard actions.contains(action) else { return nil }
         var base = siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,6 +58,7 @@ public enum ClaudeAccess {
         var extra = ""
         if action == "on" { extra += "&m=\(max(0, minutes))" }
         if action == "setup" { extra += "&role=\(role == "editor" ? "editor" : "administrator")" }
+        if action == "setup", slot == "mac" { extra += "&slot=mac" }
         return URL(string: "\(base)/?kallet_claude=\(action)&u=\(LoginLink.encode(user))&t=\(ts)&n=\(nonce)&s=\(sig)\(extra)")
     }
 

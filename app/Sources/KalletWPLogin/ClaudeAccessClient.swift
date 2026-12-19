@@ -11,11 +11,11 @@ enum ClaudeAccessClient {
     }()
 
     /// `completion` anropas på huvudtråden med pluginets svar eller ett svenskt felmeddelande.
-    static func perform(_ action: String, site: Site, secret: String, minutes: Int = 0, role: String = "administrator",
+    static func perform(_ action: String, site: Site, secret: String, minutes: Int = 0, role: String = "administrator", slot: String = "",
                         completion: @escaping (Result<[String: Any], ClientError>) -> Void) {
         func done(_ r: Result<[String: Any], ClientError>) { DispatchQueue.main.async { completion(r) } }
         guard let url = ClaudeAccess.makeURL(siteURL: site.url, user: site.user, secret: secret, action: action,
-                                             minutes: minutes, role: role) else {
+                                             minutes: minutes, role: role, slot: slot) else {
             done(.failure(ClientError("Ogiltig adress eller användare.")))
             return
         }
