@@ -34,6 +34,9 @@ final class SiteChecker {
     private(set) var themes: [UUID: [String: String]] = [:]
     /// Claude-åtkomst per sajt, om pluginet är nytt nog att rapportera den.
     private(set) var claude: [UUID: ClaudeAccess.State] = [:]
+    /// Läget i Support-panelen, om någon av sajterna är panelsajten och har svarat.
+    private(set) var support: SupportInfo?
+
     /// Uppdaterar det kända Claude-tillståndet direkt efter att det ändrats i appen.
     func setClaude(_ id: UUID, _ state: ClaudeAccess.State?) { claude[id] = state }
 
@@ -79,6 +82,9 @@ final class SiteChecker {
                     DispatchQueue.main.async {
                         self?.claude[site.id] = claudeState
                         if let st = claudeState { self?.onClaudeUsed?(site.id, st.exists && st.lastUsed != nil) }
+                    }
+                    if let info = SupportInfo.parse(obj["support"] as? [String: Any]) {
+                        DispatchQueue.main.async { self?.support = info }
                     }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {

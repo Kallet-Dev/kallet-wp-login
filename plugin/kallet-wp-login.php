@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Kallet WP Login
  * Description: Tar emot signerade engångslänkar från menyradsappen Kallet WP Login och loggar in en användare i wp-admin.
- * Version: 0.12.0
+ * Version: 0.13.0
  * Requires PHP: 7.4
  * License: GPL-2.0-or-later
  *
@@ -24,7 +24,7 @@ final class Kallet_WP_Login {
 	const CLAUDE_OPTION = 'kallet_wp_login_claude';
 	const CLAUDE_LOG    = 'kallet_wp_login_claude_log';
 	const CLAUDE_LOGIN  = 'claude-assistant';
-	const VERSION       = '0.12.0';
+	const VERSION       = '0.13.0';
 	const MAX_AGE       = 60;  // Sekunder en länk gäller.
 	const MAX_FUTURE    = 10;  // Tillåten klockavvikelse framåt.
 	const MAX_FAILURES  = 10;  // Misslyckade försök per IP och fönster.
@@ -695,7 +695,7 @@ final class Kallet_WP_Login {
 			}
 			nocache_headers();
 			if ( 'ok' === $result ) {
-				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info(), self::themes_info(), array( 'claude' => self::claude_summary() ) ) );
+				wp_send_json( array_merge( array( 'ok' => true, 'version' => self::VERSION ), self::sitekit_info(), self::themes_info(), array( 'claude' => self::claude_summary(), 'support' => apply_filters( 'kallet_login_support_status', null ) ) ) );
 			}
 			if ( 'no_user' !== $result ) {
 				set_transient( $key, (int) get_transient( $key ) + 1, self::FAIL_WINDOW );

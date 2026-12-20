@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var macTimer: Timer?
     private let updater = AppUpdater()
     private var updateTimer: Timer?
+    private var supportTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -34,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in self?.macAccess.sync() }
         macTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.macAccess.sync() }
 
+        // Hämtar läget i Support-panelen en stund efter start och sedan varje timme, så pricken är rätt redan när menyn öppnas.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.refreshSupport() }
+        supportTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.refreshSupport() }
         // Sök efter ny version en stund efter start och sedan var sjätte timme.
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.updater.check(userInitiated: false) }
         updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -41,10 +45,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private func refreshSupport() {
+        for site in store.sites { checker.check(site) { _ in } }
+    }
+
     /// Menyn byggs om varje gång den öppnas, så nya sajter syns direkt.
     func menuNeedsUpdate(_ menu: NSMenu) {
         macAccess.syncIfDue()
         menu.removeAllItems()
+        // Längst upp: länk till Support-panelen med grön prick (lugnt) eller röd (något behöver fixas).
+        if let info = checker.support {
+            let title = info.level == .bad && info.count > 0 ? "Support-panelen · \(info.count) att göra" : "Support-panelen"
+            let item = NSMenuItem(title: title, action: #selector(openSupport(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = info.url
+            item.image = AppDelegate.dot(info.level == .ok ? .systemGreen : .systemRed)
+            item.toolTip = info.text
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         if store.sites.isEmpty {
             let empty = NSMenuItem(title: "Inga sajter ännu", action: nil, keyEquivalent: "")
             empty.isEnabled = false
@@ -257,6 +276,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.remove(site)
             settings?.refresh()
         }
+    }
+
+    @objc private func openSupport(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { NSWorkspace.shared.open(url) }
     }
 
     @objc private func showSettings() {
