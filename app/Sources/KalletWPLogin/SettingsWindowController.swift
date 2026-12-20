@@ -42,6 +42,9 @@ final class SettingsWindowController: NSObject, NSTextFieldDelegate {
         window.center()
     }
 
+    /// Läser om listan, till exempel efter att en sajt lagts till eller tagits bort utifrån.
+    func refresh() { reload() }
+
     func show() {
         reload()
         NSApp.activate(ignoringOtherApps: true)

@@ -5,6 +5,9 @@ name: Release
 on:
   push:
     branches: [main]
+  # Pull requests testas och byggs (så att Mac-koden kompileras innan den slås ihop) men släpps inte.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -72,6 +75,7 @@ jobs:
 
   release:
     needs: [prepare, test, build-mac]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
