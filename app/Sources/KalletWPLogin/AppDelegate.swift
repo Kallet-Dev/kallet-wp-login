@@ -217,6 +217,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func restartForUpdate() { updater.relaunch() }
 
+    /// Länkar från Kallet WordPress Support-panelen (kalletwplogin://add och kalletwplogin://remove).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { handlePanelLink(url) }
+    }
+
+    private func handlePanelLink(_ url: URL) {
+        guard let link = AppLink.parse(url) else {
+            Opener.alert("Länken kunde inte läsas", "Länken från panelen är ogiltig eller för gammal. Prova igen från panelen.")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        switch link {
+        case .add(let c):
+            let existing = store.site(withURL: c.url)
+            let a = NSAlert()
+            a.messageText = existing == nil ? "Lägga till \(c.name)?" : "Uppdatera \(existing?.name ?? c.name)?"
+            a.informativeText = "Adress: \(c.url)\nAnvändare: \(c.user)\n\nLänken kommer från panelen. Klicka Avbryt om du inte själv tryckte på knappen."
+            a.addButton(withTitle: existing == nil ? "Lägg till" : "Uppdatera")
+            a.addButton(withTitle: "Avbryt")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            var site = existing ?? Site(name: c.name, url: c.url, user: c.user)
+            site.user = c.user
+            store.upsert(site, secret: c.secret)
+            settings?.refresh()
+            Opener.alert(existing == nil ? "\(site.name) är tillagd" : "\(site.name) är uppdaterad",
+                         "Sajten finns nu i menyn. Pricken blir grön om pluginet är installerat och nyckeln stämmer.")
+        case .remove(let u):
+            guard let site = store.site(withURL: u) else {
+                Opener.alert("Sajten finns inte i appen", "\(u) finns inte bland sajterna i appen, så inget togs bort.")
+                return
+            }
+            let a = NSAlert()
+            a.messageText = "Ta bort \(site.name)?"
+            a.informativeText = "Sajten och dess sparade nyckel tas bort från den här Macen. Själva sajten och pluginet på den påverkas inte.\n\nLänken kommer från panelen. Klicka Avbryt om du inte själv tryckte på knappen."
+            a.addButton(withTitle: "Ta bort")
+            a.addButton(withTitle: "Avbryt")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            store.remove(site)
+            settings?.refresh()
+        }
+    }
+
     @objc private func showSettings() {
         if settings == nil { settings = SettingsWindowController(store: store) }
         settings?.show()
