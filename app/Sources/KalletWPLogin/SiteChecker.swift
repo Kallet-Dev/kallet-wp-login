@@ -36,6 +36,8 @@ final class SiteChecker {
     private(set) var claude: [UUID: ClaudeAccess.State] = [:]
     /// Läget i Support-panelen, om någon av sajterna är panelsajten och har svarat.
     private(set) var support: SupportInfo?
+    /// Anropas på huvudtråden när läget i Support-panelen ändrats (eller dök upp första gången).
+    var onSupport: ((SupportInfo) -> Void)?
 
     /// Uppdaterar det kända Claude-tillståndet direkt efter att det ändrats i appen.
     func setClaude(_ id: UUID, _ state: ClaudeAccess.State?) { claude[id] = state }
@@ -84,7 +86,7 @@ final class SiteChecker {
                         if let st = claudeState { self?.onClaudeUsed?(site.id, st.exists && st.lastUsed != nil) }
                     }
                     if let info = SupportInfo.parse(obj["support"] as? [String: Any]) {
-                        DispatchQueue.main.async { self?.support = info }
+                        DispatchQueue.main.async { self?.support = info; self?.onSupport?(info) }
                     }
                     let ga = obj["analytics"] as? String, sc = obj["searchConsole"] as? String
                     if ga != nil || sc != nil {

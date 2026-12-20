@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // Blå prick bara när Claudes lösenord har använts, alltså när Claude faktiskt har loggat in.
         checker.onClaudeUsed = { [weak self] id, used in self?.store.setClaudeLinked([id], used) }
+        // Menyikonen får en grön eller röd prick när Support-panelen har rapporterat sitt läge.
+        checker.onSupport = { [weak self] info in self?.updateIcon(info.level) }
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -43,6 +45,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
             self?.updater.check(userInitiated: false)
         }
+    }
+
+    private func updateIcon(_ level: SupportInfo.Level) {
+        guard let button = statusItem?.button,
+              let key = NSImage(systemSymbolName: "key.fill", accessibilityDescription: "Kallet WP Login") else { return }
+        let dotColor: NSColor = level == .ok ? .systemGreen : .systemRed
+        let size = NSSize(width: 21, height: 18)
+        // Ritas om varje gång den visas, så att nyckeln följer ljust och mörkt läge.
+        let img = NSImage(size: size, flipped: false) { rect in
+            let cfg = NSImage.SymbolConfiguration(paletteColors: [NSColor.labelColor])
+            let sym = key.withSymbolConfiguration(cfg) ?? key
+            let s = sym.size
+            sym.draw(in: NSRect(x: 1, y: (rect.height - s.height) / 2 + 1, width: s.width, height: s.height))
+            dotColor.setFill()
+            NSBezierPath(ovalIn: NSRect(x: rect.width - 9, y: 0, width: 8, height: 8)).fill()
+            return true
+        }
+        img.isTemplate = false
+        img.accessibilityDescription = level == .ok ? "Kallet WP Login, allt lugnt" : "Kallet WP Login, något behöver fixas"
+        button.image = img
     }
 
     private func refreshSupport() {
